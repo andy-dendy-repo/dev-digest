@@ -9,7 +9,7 @@ import type { Skill, SkillType } from "@devdigest/shared";
 import { useCreateSkill } from "@/lib/hooks/skills";
 import { ApiError } from "@/lib/api";
 import { SKILL_TYPES } from "@/lib/skills";
-import { MarkdownEditor } from "../MarkdownEditor";
+import { MarkdownEditor } from "@/components/skills/MarkdownEditor";
 import { s } from "./styles";
 
 export function CreateSkillModal({ onClose, onCreated }: { onClose: () => void; onCreated: (skill: Skill) => void }) {

@@ -38,3 +38,13 @@ export function activeKeyFor(pathname: string): string {
   if (pathname.startsWith("/ci-runs")) return "ci-runs";
   return "";
 }
+
+/** Repo-scoped sections that survive a repo switch; anything else lands on Pulls. */
+const REPO_SECTIONS = ["pulls", "conventions"] as const;
+
+/** Where the repo switcher goes: the same repo-scoped section for the new repo, else its PR list. */
+export function repoSwitchHref(pathname: string, repoId: string): string {
+  const section = /^\/repos\/[^/]+\/([^/?#]+)/.exec(pathname)?.[1];
+  const keep = REPO_SECTIONS.find((s) => s === section) ?? "pulls";
+  return `/repos/${repoId}/${keep}`;
+}
