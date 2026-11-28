@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { CreateSkillRequest } from '@devdigest/shared';
 import { SEED_SKILLS, SEED_AGENT_SKILLS } from '../src/db/seed-skills.js';
 import * as prompts from '../src/db/seed-prompts.js';
+import { SEED_CONVENTIONS } from '../src/db/seed-conventions.js';
+import { locateSnippet } from '../src/modules/conventions/helpers.js';
 
 /**
  * Seed data without a DB: built-in skills pass the same contract a user's skill
@@ -43,5 +45,16 @@ describe('seed data', () => {
   ] as const)('%s matches docs/agent-prompts/%s', (constant, file) => {
     const doc = readFileSync(fileURLToPath(new URL(`../../docs/agent-prompts/${file}`, import.meta.url)), 'utf8');
     expect(prompts[constant]).toBe(doc.replace(/\n$/, ''));
+  });
+
+  it('seeded conventions look like grounded extraction output (one accepted)', () => {
+    expect(SEED_CONVENTIONS.filter((c) => c.status === 'accepted')).toHaveLength(1);
+    for (const c of SEED_CONVENTIONS) {
+      expect(c.confidence).toBeGreaterThan(0);
+      expect(c.confidence).toBeLessThanOrEqual(1);
+      expect(c.evidenceEndLine).toBeGreaterThanOrEqual(c.evidenceStartLine);
+      // the snippet would pass the grounding check against itself
+      expect(locateSnippet(c.evidenceSnippet, c.evidenceSnippet), c.rule).not.toBeNull();
+    }
   });
 });

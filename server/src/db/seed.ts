@@ -9,6 +9,7 @@ import {
   TEST_QUALITY_REVIEWER_PROMPT,
 } from './seed-prompts.js';
 import { SEED_SKILLS, SEED_AGENT_SKILLS } from './seed-skills.js';
+import { SEED_CONVENTIONS } from './seed-conventions.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -23,6 +24,9 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  * with a few findings, and the four built-in agents (General + Security +
  * Performance + Test Quality), all on the default openrouter/deepseek-v4-flash
  * provider+model.
+ *
+ * M2 conventions (./seed-conventions.ts): three candidates for the demo repo,
+ * written only while it has none.
  *
  * M2 skills (./seed-skills.ts): each skill is created once per workspace (by
  * name) with its `skill_versions` v1 row; an agent's skill links are written only
@@ -239,6 +243,16 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
   }
 
   await seedSkills(db, workspaceId);
+
+  // ---- M2 conventions (./seed-conventions.ts): only while the repo has none ----
+  const [anyConvention] = await db
+    .select({ id: t.conventions.id })
+    .from(t.conventions)
+    .where(eq(t.conventions.repoId, repoId))
+    .limit(1);
+  if (!anyConvention) {
+    await db.insert(t.conventions).values(SEED_CONVENTIONS.map((c) => ({ ...c, workspaceId, repoId })));
+  }
 
   return { workspaceId, userId };
 }
