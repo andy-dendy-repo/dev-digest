@@ -164,7 +164,13 @@ export function useRunEvents(runIds: string[], { onSettled }: { onSettled?: () =
   const key = runIds.join(",");
   const running = runIds.length > 0 && settledKey !== key;
   // Always the latest callback, without re-subscribing when it changes.
-  const settled = React.useEffectEvent(() => onSettled?.());
+  // Not `React.useEffectEvent`: Next 15's App Router runs its vendored React
+  // build, which doesn't export it (tests run on that build too: src/test/next-react.ts).
+  const onSettledRef = React.useRef(onSettled);
+  React.useLayoutEffect(() => {
+    onSettledRef.current = onSettled;
+  });
+  const settled = () => onSettledRef.current?.();
 
   React.useEffect(() => {
     if (runIds.length === 0) return;

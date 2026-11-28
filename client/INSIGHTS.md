@@ -11,6 +11,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
 - **2026-11-27 — Runtime imports from `@devdigest/shared` break the Next build but pass every test.** Only `import type` from it in the client, because its barrel uses `.js` specifiers that Next's webpack cannot resolve while Vitest maps them to `.ts`; `/skills` showed "Module not found: ./contracts/findings.js" only in e2e. Now a lint error (`@typescript-eslint/no-restricted-imports`, `allowTypeImports`); copy a needed constant instead. (`client/eslint.config.mjs`, `client/src/lib/skill-archive.ts`)
+- **2026-11-28 — Trusting vitest for "does this React API exist".** Unit tests used the `node_modules` React (19.3.1) while the app runs Next's bundled one, so `React.useEffectEvent` passed every test and crashed the page. Tests now resolve `react`/`react-dom` to `next/dist/compiled/*` (`src/test/next-react.ts`); keep it that way, because e2e only mounts code reachable with seeded data and no LLM (RunStatus needs a live run; flow 09 opens the trace drawer to cover `useRunEvents`). (`client/vitest.config.ts`, `e2e/specs/09-pr-run-trace.flow.json`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -38,11 +39,13 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — `eslint-plugin-react-hooks` 7 flags `setState` in an effect body (`react-hooks/set-state-in-effect`).** Derive the value instead (e.g. `running = runIds.length > 0 && settledKey !== key` in `useRunEvents`) and reset state in the effect cleanup; disable the rule only for a browser-only read after hydration (`theme.tsx`, `repo-context.tsx`, with the reason in a comment). (`client/eslint.config.mjs`)
 - **2026-11-27 — `next build` warns "The Next.js plugin was not detected in your ESLint configuration"** as soon as an ESLint config exists. Add `@next/eslint-plugin-next` (same version as `next`) via `nextPlugin.flatConfig.coreWebVitals`. In `no-restricted-imports`, a `group` like `@/lib/hooks` also matches `@/lib/hooks/agents`; use `paths: [{ name }]` for an exact specifier. (`client/eslint.config.mjs`)
 - **2026-11-27 — fflate 0.8 zip fixtures are corrupt under jsdom.** Run a test that builds zips with `zipSync`/`strToU8` in `// @vitest-environment node`, because fflate checks `instanceof Uint8Array` and jsdom's realm differs: the data is treated as a nested folder (`a.md/0/`, `a.md/1/`). Browser code is unaffected. (`client/src/lib/skill-archive.test.ts`)
+- **2026-11-28 — Supersedes "`React.useEffectEvent` is stable in react 19.3.1" (2026-11-27):** don't use it. Next 15's App Router renders with its bundled React (`next/dist/compiled/react`), not the `node_modules` one, and that build has no `useEffectEvent`; the PR page crashed in the browser with `useEffectEvent is not a function` while tsc and vitest passed. Check an API against `next/dist/compiled/react`, not the installed `react` version. Keep a subscription's latest callback in a ref updated in `useLayoutEffect` (`useRunEvents`' `onSettled`). Now a lint error, together with the other react 19.3 exports Next's copy lacks: `Activity`, `ViewTransition`, `addTransitionType` (2026-11-28 diff of `Object.keys`). (`client/src/lib/hooks/reviews.ts`, `client/eslint.config.mjs`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
 - **2026-11-21 — Finding status tags are lowercase in the DOM.** Query `accepted`/`dismissed` tags with `/^dismissed$/i`, not `"Dismissed"`, because the messages are lowercase and any uppercase look is styling; `getByText("Dismissed")` fails. (`client/messages/en/prReview.json` › `finding.dismissed`)
 - **2026-11-27 — `Error: Not implemented: window.confirm` in a passing test.** jsdom has no `confirm`; a test reached a confirm it did not stub (e.g. Enter on a focused button inside a `role="button"` header). Stub with `vi.spyOn(window, "confirm").mockReturnValue(…)` and check which element has focus. (`client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.test.tsx`)
+- **2026-11-28 — Many tests fail with "Invalid hook call" after adding a dependency.** Add the package to `test.server.deps.inline` in `vitest.config.ts`: tests resolve React to Next's bundled copy (Vite aliases + a CJS require hook), but an externalized ESM dep goes through Node's ESM resolver and loads `node_modules` React, so two Reacts run side by side. (`client/vitest.config.ts`, `client/src/test/next-react-hook.ts`)
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -60,6 +63,8 @@ Finding shortcuts act in one panel only (`useFindingShortcuts` owner stack) and 
 Next special files + server page shells with metadata + client namespace pick (F4); strings/units to messages, colour tokens (F5); events instead of effects, accordion a11y bug fixed, stable keys, timers, `renderWithProviders` everywhere (F6); ESLint 9 flat config in CI (F7). e2e not run by this session (coordinator runs it).
 ### 2026-11-27 — M2 Skills UI
 `/skills` grid + `/skills/:id` editor (Config/Preview over one draft, remounted per version), create/import modals (archive unpacked in the browser, scripts never inflated), agent Skills tab with optimistic `PUT /agents/:id/skills`, native drag + Alt+↑/↓. e2e flow 08; badge counts all listed workspace skills (`3 of 10`).
+### 2026-11-28 — useEffectEvent crash on the PR page
+`useRunEvents` used `React.useEffectEvent`, missing from Next's bundled React; replaced with a ref, banned by lint, vitest now runs on Next's React (fails on the old code), e2e flow 09 mounts the hook (fails on the old code). Hermetic e2e 9/9.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

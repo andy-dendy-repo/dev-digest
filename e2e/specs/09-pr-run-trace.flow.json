@@ -1,0 +1,21 @@
+{
+  "name": "PR run trace drawer renders (live-log hook mounts)",
+  "description": "From PR #482's Agent runs tab, open the RunTraceDrawer and confirm it renders (title + 'completed' subtitle) instead of the error boundary. The drawer calls useRunEvents even for a finished run, so this is the one key-free flow that mounts the live-log hook (RunStatus only mounts while a run is in flight, which needs an LLM). It would have caught React.useEffectEvent, which Next's bundled React does not export. The seed has a review but no run row, so there is no Timeline button to click: the flow adds `trace=<id>` to the URL the way the app's openTrace does, with a well-formed id that matches no run (the trace 404s → 'No trace available yet.'). Read-only seeded data (no model call). Assumes a freshly-seeded DB (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "PR list rows have loaded" },
+    { "cmd": ["find", "text", "Add rate limiting to public API endpoints", "click"], "label": "open the PR row" },
+    { "cmd": ["wait", "--url", "/pulls/482"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Agent runs"], "label": "switch to the Agent runs tab" },
+    { "cmd": ["wait", "--url", "tab=findings"], "label": "findings tab is active in the URL" },
+    {
+      "cmd": ["eval", "location.search += '&trace=00000000-0000-4000-8000-000000000000'"],
+      "label": "open the trace drawer via its URL param (the seed has no run row to click)"
+    },
+    { "cmd": ["wait", "--url", "trace=00000000-0000-4000-8000-000000000000"], "label": "trace run id is in the URL" },
+    { "cmd": ["wait", "--text", "PR #482 · completed"], "label": "RunTraceDrawer renders its subtitle (no error boundary)" },
+    { "cmd": ["wait", "--text", "No trace available yet."], "label": "drawer settles on the empty trace state" }
+  ]
+}
