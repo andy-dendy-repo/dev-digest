@@ -1,6 +1,6 @@
 import type { Skill, SkillImportPreview } from '@devdigest/shared';
 import { ConflictError } from '../../platform/errors.js';
-import type { CreateSkillInput, SkillImportInput, UpdateSkillInput } from './domain.js';
+import type { CreateSkillWithEvidence, SkillImportInput, UpdateSkillInput } from './domain.js';
 import { isUntrustedSource, withTokenCount } from './helpers.js';
 import { parseSkillImport } from './import-parser.js';
 import type { SkillsServiceDeps } from './ports.js';
@@ -34,7 +34,7 @@ export class SkillsService {
    */
   async create(
     workspaceId: string,
-    input: CreateSkillInput & { evidenceFiles?: string[] },
+    input: CreateSkillWithEvidence,
   ): Promise<Skill> {
     await this.assertNameFree(workspaceId, input.name);
     const source = input.source ?? 'manual';

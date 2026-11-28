@@ -2,7 +2,7 @@ import type { ConventionStatus, LLMProvider, Provider, Skill } from '@devdigest/
 import type { CloneReader } from '../repo-intel/ports.js';
 import type { ReposPort } from '../repos/ports.js';
 import type { SettingsReader } from '../settings/ports.js';
-import type { CreateSkillInput } from '../skills/domain.js';
+import type { CreateSkillWithEvidence } from '../skills/domain.js';
 
 /**
  * Ports of the conventions module (Application ring). Domain types only: the
@@ -56,7 +56,7 @@ export interface ConventionsPort {
 
 /** The skills use case, as far as this module needs it. */
 export interface SkillWriter {
-  create(workspaceId: string, input: CreateSkillInput & { evidenceFiles?: string[] }): Promise<Skill>;
+  create(workspaceId: string, input: CreateSkillWithEvidence): Promise<Skill>;
   nameTaken(workspaceId: string, name: string): Promise<boolean>;
 }
 

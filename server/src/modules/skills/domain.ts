@@ -8,6 +8,11 @@ export {
   UpdateSkillRequest as UpdateSkillBody,
   SkillImportRequest as SkillImportBody,
 } from '@devdigest/shared';
+import type { CreateSkillRequest } from '@devdigest/shared';
+
+/** A create from code, not the API: may also record the files the skill was grounded in. */
+export type CreateSkillWithEvidence = CreateSkillRequest & { evidenceFiles?: string[] };
+
 export type {
   CreateSkillRequest as CreateSkillInput,
   UpdateSkillRequest as UpdateSkillInput,

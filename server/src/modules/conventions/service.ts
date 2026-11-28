@@ -7,7 +7,6 @@ import type {
   Skill,
 } from '@devdigest/shared';
 import {
-  AppError,
   ConfigError,
   ConflictError,
   ExternalServiceError,
@@ -26,7 +25,7 @@ import {
   toCandidateDto,
   type SampledFile,
 } from './helpers.js';
-import type { ConventionsServiceDeps } from './ports.js';
+import type { ConventionRecord, ConventionsServiceDeps } from './ports.js';
 
 /** Longest provider error text shown to the user. */
 const MAX_ERROR_CHARS = 300;
@@ -110,10 +109,11 @@ export class ConventionsService {
       (await this.deps.conventions.listByRepo(workspaceId, repoId)).map((c) => [c.id, c]),
     );
     const chosen = [...new Set(input.convention_ids)].map((id) => byId.get(id));
-    if (chosen.some((c) => !c || c.status !== 'accepted')) {
+    const accepted = chosen.filter((c): c is ConventionRecord => c?.status === 'accepted');
+    if (accepted.length !== chosen.length) {
       throw new ValidationError('Only accepted conventions of this repo can go into the skill.');
     }
-    const evidenceFiles = [...new Set(chosen.map((c) => c!.evidencePath).filter((p): p is string => !!p))];
+    const evidenceFiles = [...new Set(accepted.flatMap((c) => (c.evidencePath ? [c.evidencePath] : [])))];
     return this.deps.skills.create(workspaceId, {
       name: input.name,
       description: input.description,
@@ -166,7 +166,7 @@ export class ConventionsService {
     } catch (err) {
       // A missing key is a setup problem with a safe, actionable message.
       if (err instanceof ConfigError) throw err;
-      const reason = err instanceof AppError || err instanceof Error ? err.message : String(err);
+      const reason = err instanceof Error ? err.message : String(err);
       throw new ExternalServiceError(
         `The ${provider} model (${model}) call failed: ${reason.slice(0, MAX_ERROR_CHARS)}`,
       );

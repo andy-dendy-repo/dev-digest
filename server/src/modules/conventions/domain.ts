@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CreateConventionSkillRequest } from '@devdigest/shared';
 
 /**
  * Conventions domain. The API request shapes live in the shared contracts (the
@@ -32,11 +33,4 @@ export type ConventionExtraction = z.infer<typeof ConventionExtraction>;
 export type RawConvention = ConventionExtraction['conventions'][number];
 
 /** Parsed body of POST /repos/:id/conventions/skill (defaults applied). */
-export interface CreateConventionSkillInput {
-  name: string;
-  description: string;
-  type: 'rubric' | 'convention' | 'security' | 'custom';
-  body: string;
-  enabled: boolean;
-  convention_ids: string[];
-}
+export type CreateConventionSkillInput = z.output<typeof CreateConventionSkillRequest>;

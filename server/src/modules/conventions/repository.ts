@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { ConventionStatus } from '@devdigest/shared';
 import type { DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
@@ -41,6 +41,8 @@ export class ConventionsRepository implements ConventionsPort {
 
   async replacePending(workspaceId: string, repoId: string, rows: NewConvention[]): Promise<number> {
     return this.db.transaction(async (tx) => {
+      // One re-scan per repo at a time: a concurrent one waits, then sees these rows as decided/pending.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`conventions:${repoId}`}))`);
       const scope = and(eq(t.conventions.workspaceId, workspaceId), eq(t.conventions.repoId, repoId));
       await tx.delete(t.conventions).where(and(scope, eq(t.conventions.status, 'pending')));
       const decided = await tx
