@@ -6,6 +6,12 @@ import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import nextPlugin from "@next/eslint-plugin-next";
 
+// Exported by node_modules react 19.3 but not by Next 15's bundled React
+// (diff `Object.keys` of `react` vs `next/dist/compiled/react` after a Next/React bump).
+const NEXT_MISSING_REACT_APIS = "/^(useEffectEvent|Activity|ViewTransition|addTransitionType)$/";
+const NEXT_MISSING_REACT_MESSAGE =
+  "Not in Next's bundled React (next/dist/compiled/react): crashes at runtime though types pass. For useEffectEvent, keep the latest callback in a ref.";
+
 export default tseslint.config(
   {
     // Vendored copies (vendor/shared must stay identical to the server copy) and build output.
@@ -54,14 +60,20 @@ export default tseslint.config(
           message: "No `export *` barrels outside @devdigest/ui: re-export by name.",
         },
         // Next's App Router runs its bundled React (next/dist/compiled/react), not the
-        // node_modules one, and that build has no useEffectEvent: the page crashes.
+        // node_modules one. These react 19.3 exports are missing there: using one
+        // crashes the page while tsc and types still pass. Scoped to React, because
+        // `Activity` is also a lucide icon (`Icon.Activity`).
         {
-          selector: "MemberExpression[property.name='useEffectEvent']",
-          message: "Next's bundled React has no useEffectEvent (crashes at runtime). Keep the latest callback in a ref.",
+          selector: `MemberExpression[object.name='React'][property.name=${NEXT_MISSING_REACT_APIS}]`,
+          message: NEXT_MISSING_REACT_MESSAGE,
         },
         {
-          selector: "ImportSpecifier[imported.name='useEffectEvent']",
-          message: "Next's bundled React has no useEffectEvent (crashes at runtime). Keep the latest callback in a ref.",
+          selector: `JSXOpeningElement > JSXMemberExpression[object.name='React'][property.name=${NEXT_MISSING_REACT_APIS}]`,
+          message: NEXT_MISSING_REACT_MESSAGE,
+        },
+        {
+          selector: `ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name=${NEXT_MISSING_REACT_APIS}]`,
+          message: NEXT_MISSING_REACT_MESSAGE,
         },
       ],
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
