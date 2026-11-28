@@ -53,6 +53,16 @@ export default tseslint.config(
           selector: "ExportAllDeclaration",
           message: "No `export *` barrels outside @devdigest/ui: re-export by name.",
         },
+        // Next's App Router runs its bundled React (next/dist/compiled/react), not the
+        // node_modules one, and that build has no useEffectEvent: the page crashes.
+        {
+          selector: "MemberExpression[property.name='useEffectEvent']",
+          message: "Next's bundled React has no useEffectEvent (crashes at runtime). Keep the latest callback in a ref.",
+        },
+        {
+          selector: "ImportSpecifier[imported.name='useEffectEvent']",
+          message: "Next's bundled React has no useEffectEvent (crashes at runtime). Keep the latest callback in a ref.",
+        },
       ],
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
