@@ -28,6 +28,8 @@ import { AgentsRepository } from '../modules/agents/repository.js';
 import type { AgentsPort } from '../modules/agents/ports.js';
 import { SkillsRepository } from '../modules/skills/repository.js';
 import type { SkillsPort } from '../modules/skills/ports.js';
+import { ConventionsRepository } from '../modules/conventions/repository.js';
+import type { ConventionsPort } from '../modules/conventions/ports.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import type {
   PullLookupPort,
@@ -87,6 +89,8 @@ export interface ContainerOverrides {
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
+  /** Contained reads over the clones — tests inject a `MockCloneReader`. */
+  cloneReader?: CloneReader;
 }
 
 export class Container {
@@ -108,6 +112,7 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsPort;
   private _skillsRepo?: SkillsPort;
+  private _conventionsRepo?: ConventionsPort;
   private _reviewRepo?: ReviewStore;
   private _reviewsUow?: ReviewsUnitOfWork;
   private _pullsRepo?: PullsPort;
@@ -146,6 +151,10 @@ export class Container {
 
   get skillsRepo(): SkillsPort {
     return (this._skillsRepo ??= new SkillsRepository(this.db));
+  }
+
+  get conventionsRepo(): ConventionsPort {
+    return (this._conventionsRepo ??= new ConventionsRepository(this.db));
   }
 
   get reviewRepo(): ReviewStore {
@@ -219,6 +228,7 @@ export class Container {
 
   /** Contained reads + source walk over the local clones. */
   get cloneReader(): CloneReader {
+    if (this.overrides.cloneReader) return this.overrides.cloneReader;
     return (this._cloneReader ??= new FsCloneReader());
   }
 

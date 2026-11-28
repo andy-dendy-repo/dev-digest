@@ -14,6 +14,8 @@ export interface NewSkill {
   source: SkillSource;
   body: string;
   enabled: boolean;
+  /** Files the skill was grounded in (extracted conventions). */
+  evidenceFiles?: string[] | null;
 }
 
 /** A partial update; a body change bumps the version and snapshots it. */

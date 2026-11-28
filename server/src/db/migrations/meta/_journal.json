@@ -92,6 +92,20 @@
       "when": 1795787292650,
       "tag": "0012_deep_luckman",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795875372398,
+      "tag": "0013_conventions_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795875376885,
+      "tag": "0014_conventions_drop_accepted",
+      "breakpoints": true
     }
   ]
 }
