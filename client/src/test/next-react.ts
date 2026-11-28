@@ -9,7 +9,7 @@ import path from "node:path";
 const compiled = path.resolve(__dirname, "../../node_modules/next/dist/compiled");
 
 /** Bare specifier → file in Next's bundled React. */
-export const NEXT_REACT_MODULES: Record<string, string> = {
+export const NEXT_REACT_MODULES: Readonly<Record<string, string>> = {
   react: path.join(compiled, "react/index.js"),
   "react/jsx-runtime": path.join(compiled, "react/jsx-runtime.js"),
   "react/jsx-dev-runtime": path.join(compiled, "react/jsx-dev-runtime.js"),
