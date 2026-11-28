@@ -2,12 +2,12 @@ import type { CSSProperties } from "react";
 
 /** Co-located styles for ConventionSkillModal. */
 export const s = {
+  body: { padding: "20px 24px", display: "flex", flexDirection: "column", gap: 2 } satisfies CSSProperties,
   banner: {
     display: "flex",
     gap: 10,
     alignItems: "center",
     padding: "12px 16px",
-    marginBottom: 16,
     borderRadius: 10,
     background: "var(--accent-bg)",
     color: "var(--text-secondary)",
@@ -20,5 +20,5 @@ export const s = {
   footer: { display: "flex", alignItems: "center", gap: 10, width: "100%" } satisfies CSSProperties,
   footerNote: { marginRight: "auto", fontSize: 13, color: "var(--text-muted)", display: "inline-flex", gap: 6, alignItems: "center" } satisfies CSSProperties,
   error: { fontSize: 13, color: "var(--crit)", marginTop: 4 } satisfies CSSProperties,
-  loading: { padding: "24px 0", color: "var(--text-muted)", fontSize: 14 } satisfies CSSProperties,
+  loading: { padding: "24px", color: "var(--text-muted)", fontSize: 14 } satisfies CSSProperties,
 } as const;

@@ -113,54 +113,56 @@ function DraftForm({
         </div>
       }
     >
-      <div style={s.banner}>
-        <Icon.Wrench size={14} />
-        <span>
-          {t.rich("skillModal.merged", {
-            count: draft.convention_ids.length,
-            repo: repoName,
-            b: (chunks) => <b>{chunks}</b>,
-            hl: (chunks) => <span style={s.repo}>{chunks}</span>,
-          })}
-        </span>
-      </div>
+      <div style={s.body}>
+        <div style={s.banner}>
+          <Icon.Wrench size={14} />
+          <span>
+            {t.rich("skillModal.merged", {
+              count: draft.convention_ids.length,
+              repo: repoName,
+              b: (chunks) => <b>{chunks}</b>,
+              hl: (chunks) => <span style={s.repo}>{chunks}</span>,
+            })}
+          </span>
+        </div>
 
-      <FormField label={tSkills("config.name")} hint={tSkills("config.nameHint")} required>
-        <TextInput value={name} onChange={setName} mono aria-label={tSkills("config.name")} />
-      </FormField>
-      <FormField label={tSkills("config.description")} hint={tSkills("config.descriptionHint")}>
-        <TextInput value={description} onChange={setDescription} aria-label={tSkills("config.description")} />
-      </FormField>
-      <div style={s.row}>
-        <FormField label={tSkills("config.type")}>
-          <SelectInput
-            value={type}
-            onChange={(v) => setType(v as SkillType)}
-            options={SKILL_TYPES.map((v) => ({ value: v, label: tSkills(`type.${v}`) }))}
+        <FormField label={tSkills("config.name")} hint={tSkills("config.nameHint")} required>
+          <TextInput value={name} onChange={setName} mono aria-label={tSkills("config.name")} />
+        </FormField>
+        <FormField label={tSkills("config.description")} hint={tSkills("config.descriptionHint")}>
+          <TextInput value={description} onChange={setDescription} aria-label={tSkills("config.description")} />
+        </FormField>
+        <div style={s.row}>
+          <FormField label={tSkills("config.type")}>
+            <SelectInput
+              value={type}
+              onChange={(v) => setType(v as SkillType)}
+              options={SKILL_TYPES.map((v) => ({ value: v, label: tSkills(`type.${v}`) }))}
+            />
+          </FormField>
+          <div style={s.enabled}>
+            <label style={s.enabledLabel}>
+              {tSkills("config.enabled")}
+              <Toggle on={enabled} onChange={setEnabled} />
+            </label>
+            <span>{t("skillModal.enabledHint")}</span>
+          </div>
+        </div>
+        <FormField label={tSkills("config.body")} hint={tSkills("config.bodyHint")} required>
+          <MarkdownEditor
+            value={body}
+            onChange={setBody}
+            filename={`${name.trim() || "skill"}.md`}
+            label={tSkills("config.body")}
+            dirty
           />
         </FormField>
-        <div style={s.enabled}>
-          <label style={s.enabledLabel}>
-            {tSkills("config.enabled")}
-            <Toggle on={enabled} onChange={setEnabled} />
-          </label>
-          <span>{t("skillModal.enabledHint")}</span>
-        </div>
+        {create.isError && (
+          <div role="alert" style={s.error}>
+            {create.error instanceof ApiError ? create.error.message : String(create.error)}
+          </div>
+        )}
       </div>
-      <FormField label={tSkills("config.body")} hint={tSkills("config.bodyHint")} required>
-        <MarkdownEditor
-          value={body}
-          onChange={setBody}
-          filename={`${name.trim() || "skill"}.md`}
-          label={tSkills("config.body")}
-          dirty
-        />
-      </FormField>
-      {create.isError && (
-        <div role="alert" style={s.error}>
-          {create.error instanceof ApiError ? create.error.message : String(create.error)}
-        </div>
-      )}
     </Modal>
   );
 }

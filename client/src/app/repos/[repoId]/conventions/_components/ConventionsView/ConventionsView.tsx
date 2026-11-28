@@ -26,6 +26,12 @@ import { s } from "./styles";
 
 const SKELETON_CARDS = 3;
 
+/** `now`, but never before `iso`: a scan that ended after the last tick still reads "now", not "in 40 seconds". */
+function latest(now: Date, iso: string): Date {
+  const t = Date.parse(iso);
+  return t > now.getTime() ? new Date(t) : now;
+}
+
 
 export function ConventionsView({ repoId }: { repoId: string }) {
   const t = useTranslations("conventions");
@@ -66,7 +72,7 @@ export function ConventionsView({ repoId }: { repoId: string }) {
     ? hasRun
       ? [
           t("page.candidateCount", { count: candidates.length }),
-          lastScan ? t("page.lastScan", { when: format.relativeTime(new Date(lastScan), now) }) : null,
+          lastScan ? t("page.lastScan", { when: format.relativeTime(new Date(lastScan), latest(now, lastScan)) }) : null,
         ]
           .filter(Boolean)
           .join(" · ")
