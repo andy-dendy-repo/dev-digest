@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Skill } from "@devdigest/shared";
-import { changedFields, draftOf } from "./helpers";
+import { changedFields, draftOf, isDirty } from "./helpers";
 
 const SKILL: Skill = {
   id: "s1",
@@ -19,5 +19,12 @@ describe("changedFields", () => {
     expect(changedFields(SKILL, { ...draftOf(SKILL), description: " Flag boundaries. " })).toEqual({
       description: "Flag boundaries.",
     });
+  });
+});
+
+describe("isDirty", () => {
+  it("is false for an untouched draft and true after any edit", () => {
+    expect(isDirty(SKILL, draftOf(SKILL))).toBe(false);
+    expect(isDirty(SKILL, { ...draftOf(SKILL), body: "# Rule\nMore." })).toBe(true);
   });
 });

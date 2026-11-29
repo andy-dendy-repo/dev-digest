@@ -15,7 +15,7 @@ import { ConfigTab } from "./_components/ConfigTab";
 import { PreviewTab } from "./_components/PreviewTab";
 import { VersionsTab } from "./_components/VersionsTab";
 import { TABS } from "./constants";
-import { changedFields, draftOf, type SkillDraft } from "./helpers";
+import { draftOf, isDirty, type SkillDraft } from "./helpers";
 import { s } from "./styles";
 
 export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; onTab: (t: string) => void }) {
@@ -24,6 +24,11 @@ export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; 
   const confirmEnable = useConfirmEnable();
   const [draft, setDraft] = React.useState<SkillDraft>(() => draftOf(skill));
   const tabs = TABS.map((tb) => ({ key: tb.key, label: t(tb.labelKey), icon: tb.icon }));
+
+  let body: React.ReactNode;
+  if (tab === "preview") body = <PreviewTab body={draft.body} />;
+  else if (tab === "versions") body = <VersionsTab skill={skill} dirty={isDirty(skill, draft)} />;
+  else body = <ConfigTab skill={skill} draft={draft} onChange={setDraft} />;
 
   return (
     <div>
@@ -53,15 +58,7 @@ export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; 
       <div style={s.tabsBar}>
         <Tabs tabs={tabs} value={tab} onChange={onTab} pad="0 24px" />
       </div>
-      <div style={s.body}>
-        {tab === "preview" ? (
-          <PreviewTab body={draft.body} />
-        ) : tab === "versions" ? (
-          <VersionsTab skill={skill} dirty={Object.keys(changedFields(skill, draft)).length > 0} />
-        ) : (
-          <ConfigTab skill={skill} draft={draft} onChange={setDraft} />
-        )}
-      </div>
+      <div style={s.body}>{body}</div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bodyDiff } from "./helpers";
+import { bodyDiff, versionDiffs } from "./helpers";
 
 describe("bodyDiff", () => {
   it("is empty for equal texts", () => {
@@ -32,5 +32,21 @@ describe("bodyDiff", () => {
     const { patch, additions, deletions } = bodyDiff(lines.join("\n"), after.join("\n"));
     expect(patch.split("\n").filter((l) => l.startsWith("@@"))).toEqual(["@@ -1,4 +1,4 @@", "@@ -13,6 +13,7 @@"]);
     expect([additions, deletions]).toEqual([2, 1]);
+  });
+});
+
+describe("versionDiffs", () => {
+  it("diffs each version against the next older one; the oldest against nothing", () => {
+    const at = "2026-11-28T10:00:00Z";
+    const diffs = versionDiffs([
+      { version: 3, body: "a\nb\nc", created_at: at, token_count: 3 },
+      { version: 2, body: "a\nb", created_at: at, token_count: 2 },
+      { version: 1, body: "a", created_at: at, token_count: 1 },
+    ]);
+    expect([...diffs].map(([v, d]) => [v, d.additions, d.deletions])).toEqual([
+      [3, 1, 0],
+      [2, 1, 0],
+      [1, 1, 0],
+    ]);
   });
 });

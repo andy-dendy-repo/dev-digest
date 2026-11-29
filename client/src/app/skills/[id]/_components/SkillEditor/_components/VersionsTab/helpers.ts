@@ -1,5 +1,6 @@
 /** Pure helpers for the Versions tab: a line diff of two skill bodies, as the
     unified-diff patch the shared DiffViewer renders. */
+import type { SkillVersion } from "@devdigest/shared";
 
 export interface BodyDiff {
   /** Unified-diff hunks (no file headers); "" when the texts are equal. */
@@ -104,4 +105,12 @@ export function bodyDiff(before: string, after: string): BodyDiff {
     for (const op of slice) out.push(`${op.kind === "add" ? "+" : op.kind === "del" ? "-" : " "}${op.text}`);
   }
   return { patch: out.join("\n"), additions, deletions };
+}
+
+/**
+ * Each version diffed against the one before it, keyed by version. `list` is
+ * newest first (as the API returns it); the oldest is diffed against "".
+ */
+export function versionDiffs(list: readonly SkillVersion[]): Map<number, BodyDiff> {
+  return new Map(list.map((v, i) => [v.version, bodyDiff(list[i + 1]?.body ?? "", v.body)]));
 }

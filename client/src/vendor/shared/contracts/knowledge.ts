@@ -171,7 +171,7 @@ export const SkillVersion = z.object({
   body: z.string(),
   created_at: z.string(),
   // Tokens this version's block would add to a prompt (current name/description + this body).
-  token_count: z.number().int().optional(),
+  token_count: z.number().int(),
 });
 export type SkillVersion = z.infer<typeof SkillVersion>;
 

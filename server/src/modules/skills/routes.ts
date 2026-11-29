@@ -19,10 +19,12 @@ import { SkillsService } from './service.js';
  *   POST   /skills/:id/versions/:version/restore → old body saved as a new version
  *   POST   /skills/import/preview  → parse an uploaded .md / archive entries; stores nothing
  */
-/** `/skills/:id/versions/:version` — id is a uuid, version a positive integer. */
-const VersionParams = z.object({
-  id: z.string().uuid(),
-  version: z.coerce.number().int().positive(),
+/** Largest value of the int4 `skill_versions.version` column. */
+const MAX_VERSION = 2_147_483_647;
+
+/** `/skills/:id/versions/:version` — id is a uuid, version a positive int4. */
+const VersionParams = IdParams.extend({
+  version: z.coerce.number().int().positive().max(MAX_VERSION),
 });
 
 export default async function skillsRoutes(appBase: FastifyInstance) {

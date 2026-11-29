@@ -95,6 +95,8 @@ d('skills API', () => {
 
     expect((await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/99/restore` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/0/restore` })).statusCode).toBe(422);
+    // Above the int4 column range: a validation error, never a DB error (500).
+    expect((await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/9999999999/restore` })).statusCode).toBe(422);
     const missing = '00000000-0000-4000-8000-000000000000';
     expect((await app.inject({ method: 'GET', url: `/skills/${missing}/versions` })).statusCode).toBe(404);
     await app.close();
