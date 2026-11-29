@@ -12,6 +12,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
 - **2026-11-27 — Runtime imports from `@devdigest/shared` break the Next build but pass every test.** Only `import type` from it in the client, because its barrel uses `.js` specifiers that Next's webpack cannot resolve while Vitest maps them to `.ts`; `/skills` showed "Module not found: ./contracts/findings.js" only in e2e. Now a lint error (`@typescript-eslint/no-restricted-imports`, `allowTypeImports`); copy a needed constant instead. (`client/eslint.config.mjs`, `client/src/lib/skill-archive.ts`)
 - **2026-11-28 — Trusting vitest for "does this React API exist".** Unit tests used the `node_modules` React (19.3.1) while the app runs Next's bundled one, so `React.useEffectEvent` passed every test and crashed the page. Tests now resolve `react`/`react-dom` to `next/dist/compiled/*` (`src/test/next-react.ts`); keep it that way, because e2e only mounts code reachable with seeded data and no LLM (RunStatus needs a live run; flow 09 opens the trace drawer to cover `useRunEvents`). (`client/vitest.config.ts`, `e2e/specs/09-pr-run-trace.flow.json`)
+- **2026-11-28 — `Modal` children get no padding.** Wrap the body in a padded container (`s.body`, as `CreateAgentModal` does), because `vendor/ui/kit/Modal.tsx` renders children flush to the edge; `CreateSkillModal` and `ImportSkillModal` still have the flush layout. (`client/src/vendor/ui/kit/Modal.tsx`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -40,6 +41,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — `next build` warns "The Next.js plugin was not detected in your ESLint configuration"** as soon as an ESLint config exists. Add `@next/eslint-plugin-next` (same version as `next`) via `nextPlugin.flatConfig.coreWebVitals`. In `no-restricted-imports`, a `group` like `@/lib/hooks` also matches `@/lib/hooks/agents`; use `paths: [{ name }]` for an exact specifier. (`client/eslint.config.mjs`)
 - **2026-11-27 — fflate 0.8 zip fixtures are corrupt under jsdom.** Run a test that builds zips with `zipSync`/`strToU8` in `// @vitest-environment node`, because fflate checks `instanceof Uint8Array` and jsdom's realm differs: the data is treated as a nested folder (`a.md/0/`, `a.md/1/`). Browser code is unaffected. (`client/src/lib/skill-archive.test.ts`)
 - **2026-11-28 — Supersedes "`React.useEffectEvent` is stable in react 19.3.1" (2026-11-27):** don't use it. Next 15's App Router renders with its bundled React (`next/dist/compiled/react`), not the `node_modules` one, and that build has no `useEffectEvent`; the PR page crashed in the browser with `useEffectEvent is not a function` while tsc and vitest passed. Check an API against `next/dist/compiled/react`, not the installed `react` version. Keep a subscription's latest callback in a ref updated in `useLayoutEffect` (`useRunEvents`' `onSettled`). Now a lint error, together with the other react 19.3 exports Next's copy lacks: `Activity`, `ViewTransition`, `addTransitionType` (2026-11-28 diff of `Object.keys`). (`client/src/lib/hooks/reviews.ts`, `client/eslint.config.mjs`)
+- **2026-11-28 — next-intl `format.relativeTime(date)` needs an explicit `now`, clamped to the date.** Pass `useNow({ updateInterval })` and use `max(now, date)`, because without `now` it logs `ENVIRONMENT_FALLBACK`, and with a stale `now` a timestamp written after the last tick renders "in 41 seconds". (`client/src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -65,6 +67,8 @@ Next special files + server page shells with metadata + client namespace pick (F
 `/skills` grid + `/skills/:id` editor (Config/Preview over one draft, remounted per version), create/import modals (archive unpacked in the browser, scripts never inflated), agent Skills tab with optimistic `PUT /agents/:id/skills`, native drag + Alt+↑/↓. e2e flow 08; badge counts all listed workspace skills (`3 of 10`).
 ### 2026-11-28 — useEffectEvent crash on the PR page
 `useRunEvents` used `React.useEffectEvent`, missing from Next's bundled React; replaced with a ref, banned by lint, vitest now runs on Next's React (fails on the old code), e2e flow 09 mounts the hook (fails on the old code). Hermetic e2e 9/9.
+### 2026-11-28 — M2 Conventions page
+`/repos/:repoId/conventions` (cards with inline rule edit, GitHub evidence link, Accept/Reject toggles, Deselect all) + `ConventionSkillModal` keyed on the server draft; `MarkdownEditor` promoted to `components/skills/`; nav item + `g c`; repo switcher keeps the repo-scoped section.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

@@ -50,6 +50,8 @@ Audit against onion-architecture, frontend-ui-architecture, React/Next skills pr
 ### 2026-11-27 — pr-self-review skill
 Added `.claude/skills/pr-self-review/` and a project `.claude/settings.json` `PreToolUse` hook that blocks `gh pr create` / `gh pr merge` until a verdict passes for the current diff fingerprint. Tested end-to-end in a throwaway worktree: the layer check, typecheck and real reviewer and verifier subagents caught seeded violations; pass, stale-fingerprint and docs-only paths behave correctly.
 Not done: a GitHub-side gate (status check or CI). The user chose a local-only gate.
+### 2026-11-28 — M2 conventions extractor + API Contract Reviewer
+Stacked PRs spec → server → UI → seed/e2e → agent docs. API Contract Reviewer (4 skills, one imported) on PR #26, n=3 per arm: skills added the path-param rename 3/3 (0/3 without), +27% cost. Results in `docs/m2-experiment.md`.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
