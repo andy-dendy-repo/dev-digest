@@ -8,7 +8,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## What Works
 <!-- Approaches and solutions that proved themselves. -->
 - **2026-11-27 — Prove atomicity with a raising `BEFORE` trigger, not a mock.** In an `*.it.test.ts`, `CREATE TRIGGER … BEFORE INSERT ON <last table of the flow> … EXECUTE FUNCTION <raise>` makes a real Postgres write fail part-way; assert nothing of the flow is left, then drop the trigger in `afterEach`. Works through the real route/executor with no code seams. (`server/test/transactions.it.test.ts`)
-- **2026-11-28 — Ground model-cited evidence in code and store the file's own lines, never the model's quote.** `groundCandidates` drops a candidate whose path wasn't sent or whose snippet isn't found (line-wise, indentation-insensitive), then saves `sliceLines(file, start, end)`; with deepseek-v4-flash 12/12 real candidates passed, so the check costs nothing on good output. Re-scan dedupe also matches evidence lines, because users edit rule text. (`server/src/modules/conventions/helpers.ts`, `repository.ts`)
+- **2026-11-28 — Ground model-cited evidence in code and store the file's own lines, never the model's quote.** `groundCandidates` drops a candidate whose path wasn't sent or whose snippet isn't found (line-wise, indentation-insensitive), then saves `sliceLines(file, start, end)`; with deepseek-v4-flash 12/12 real candidates passed, so the check costs nothing on good output. Re-scan dedupe against decided (accepted/rejected) rows also matches evidence lines, because users edit rule text; pending rows are deleted and re-inserted. (`server/src/modules/conventions/helpers.ts`, `repository.ts`)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->

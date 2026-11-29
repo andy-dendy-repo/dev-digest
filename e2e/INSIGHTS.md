@@ -19,8 +19,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-21 — `wait --text` matches the RENDERED text, after CSS `text-transform`.** Assert uppercased headers as shown (`COST`, `FINDINGS`, `2 FINDINGS IN THIS RUN`), because agent-browser 0.43 does not find `Cost` when CSS renders it as `COST` (verified on a static page). (`e2e/specs/02-repo-pulls-detail.flow.json`)
 - **2026-11-21 — agent-browser ignores `e2e/agent-browser.json` unless selected.** Run with `AGENT_BROWSER_CONFIG=$PWD/agent-browser.json`, because 0.43 treats auto-discovered project config as untrusted and warns "ignoring 1 unsupported settings". (`e2e/agent-browser.json`)
 - **2026-11-21 — `npm i -g agent-browser` fails with EACCES on Homebrew Node.** Install to a user prefix (`npm i -g --prefix ~/.npm-global agent-browser`) and set `AGENT_BROWSER_BIN=~/.npm-global/bin/agent-browser` (plus PATH for `scripts/e2e.sh`), instead of using sudo. (`e2e/run.ts`)
-- **2026-11-28 — agent-browser 0.45 `record start` needs a full ffmpeg on PATH (`brew install ffmpeg`).** Playwright's bundled `ffmpeg-mac` (VP9-only) fails with `ffmpeg write failed: Broken pipe`. (`agent-browser record`)
-- **2026-11-28 — With a modal open, `find role button … --name X` can hit the page button behind it.** When the modal repeats a page button's name ("Create skill"), click the LAST matching ref from `snapshot -i`; for `window.confirm`, start the click in the background, then `agent-browser dialog accept`. (`e2e/specs/10-conventions.flow.json`)
+- **2026-11-28 — agent-browser 0.45 `record start` needs a full ffmpeg on PATH (`brew install ffmpeg`).** Playwright's bundled `ffmpeg-mac` builds lack the encoders `record` uses (VP8 for .webm, libx264 for .mp4; build 1013 has only VP9, 1011 only VP8) and fail with `ffmpeg write failed: Broken pipe`. Only matters for demo recordings; flows don't record. (`~/Library/Caches/ms-playwright/ffmpeg-*`)
+- **2026-11-28 — With a modal open, `find role button … --name X` can hit the page button behind it.** `--name` is a case-insensitive substring match, so a modal button that repeats a page button's name ("Create skill") is ambiguous. In an interactive agent-browser session, click the LAST matching ref from `snapshot -i`; for `window.confirm`, start the click in the background, then `agent-browser dialog accept`. Neither works in a flow: `run.ts` runs commands one by one and has no ref or dialog support, so design flows to avoid the clash (flow 10 cancels the modal instead of submitting it). (`e2e/run.ts`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -33,7 +33,7 @@ Added a `wait --text "Cost"` step (PR list COST column) to `02-repo-pulls-detail
 ### 2026-11-21 — M1 severity filter / findings preview
 First real run of the suite on this machine: fixed flow 02's `Cost` → `COST` (broken since the cost-badge commit, never run), added FINDINGS column + preview steps, and fixed the row-click race in flows 04/05. `npm run e2e:hermetic`: 7/7 pass.
 ### 2026-11-28 — M2 conventions flow 10
-Added `10-conventions.flow.json` (sidebar → Conventions → `1 of 3 accepted` → skill modal → Cancel) over seeded candidates; `./scripts/e2e.sh`: 10/10 pass. The PR list's default `needs_review` filter can hide a PR title, so wait on something always visible.
+Added `10-conventions.flow.json` (sidebar → Conventions → `1 of 3 accepted` → skill modal → Cancel) over seeded candidates; `./scripts/e2e.sh`: 10/10 pass.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
