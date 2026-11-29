@@ -1,9 +1,9 @@
-import { and, asc, count, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { Skill } from '@devdigest/shared';
 import type { DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import { toSkillDto } from './helpers.js';
-import type { NewSkill, SkillPatch, SkillsPort } from './ports.js';
+import type { NewSkill, SkillPatch, SkillsPort, SkillVersionRecord } from './ports.js';
 
 /**
  * M2 — skills data-access. Owns `skills` and `skill_versions`; reads
@@ -93,6 +93,34 @@ export class SkillsRepository implements SkillsPort {
     if (!updated) return undefined;
     const counts = await this.agentCounts([id]);
     return toSkillDto(updated, counts.get(id) ?? 0);
+  }
+
+  async listVersions(workspaceId: string, id: string): Promise<SkillVersionRecord[] | undefined> {
+    const [skill] = await this.db
+      .select({ id: t.skills.id })
+      .from(t.skills)
+      .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, id)));
+    if (!skill) return undefined;
+    return this.db
+      .select({ version: t.skillVersions.version, body: t.skillVersions.body, createdAt: t.skillVersions.createdAt })
+      .from(t.skillVersions)
+      .where(eq(t.skillVersions.skillId, id))
+      .orderBy(desc(t.skillVersions.version));
+  }
+
+  async getVersion(workspaceId: string, id: string, version: number): Promise<SkillVersionRecord | undefined> {
+    const [row] = await this.db
+      .select({ version: t.skillVersions.version, body: t.skillVersions.body, createdAt: t.skillVersions.createdAt })
+      .from(t.skillVersions)
+      .innerJoin(t.skills, eq(t.skillVersions.skillId, t.skills.id))
+      .where(
+        and(
+          eq(t.skills.workspaceId, workspaceId),
+          eq(t.skillVersions.skillId, id),
+          eq(t.skillVersions.version, version),
+        ),
+      );
+    return row;
   }
 
   async deleteById(workspaceId: string, id: string): Promise<boolean> {
