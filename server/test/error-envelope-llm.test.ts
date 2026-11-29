@@ -52,15 +52,15 @@ describe('LLM error mapping', () => {
       new StructuredOutputError('bad', { raw: `${RAW_SENTINEL}${'x'.repeat(5000)}` }),
     );
     const logged: unknown[] = [];
-    const spy = (arg: unknown) => {
-      logged.push(arg);
-    };
-    const orig = app.log.error.bind(app.log);
-    // Capture what the handler passes to the logger without changing behaviour.
-    (app.log as { error: unknown }).error = (...args: unknown[]) => {
-      spy(args[0]);
-      return (orig as (...a: unknown[]) => void)(...args);
-    };
+    // The handler logs through the request-scoped child logger; swap it per request to capture.
+    app.addHook('onRequest', async (request) => {
+      const orig = request.log;
+      request.log = Object.assign(Object.create(orig), {
+        error: (...args: unknown[]) => {
+          logged.push(args[0]);
+        },
+      });
+    });
     const res = await app.inject({ method: 'GET', url: '/__llm' });
     expect(res.statusCode).toBe(502);
     expect(res.body).not.toContain(RAW_SENTINEL);

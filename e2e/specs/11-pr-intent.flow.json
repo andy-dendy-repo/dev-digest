@@ -13,7 +13,8 @@
       "label": "the seeded intent sentence renders in the intent card"
     },
     { "cmd": ["wait", "--text", "specs/rate-limit-overrides.md"], "label": "the linked spec is listed as a source" },
-    { "cmd": ["wait", "--text", "read"], "label": "the spec source shows its 'read' status" },
+    { "cmd": ["wait", "--text", "Repo doc"], "label": "the spec is listed as a Repo doc source (kind label only the source row renders)" },
+    { "cmd": ["wait", "--text", "unavailable"], "label": "the Notion source row shows its 'unavailable' status badge" },
     { "cmd": ["wait", "--text", "requires auth"], "label": "Missing context explains why the Notion page was not read" },
     { "cmd": ["find", "role", "button", "click", "--name", "Agent runs"], "label": "switch to the Agent runs tab" },
     { "cmd": ["wait", "--url", "tab=findings"], "label": "findings tab is active in the URL" },

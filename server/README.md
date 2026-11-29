@@ -70,6 +70,7 @@ flowchart TB
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    intent["intent<br/>/pulls/:id/intent (GET · POST re-derive)"]
   end
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id · /agents/:id/skills"]
@@ -138,6 +139,17 @@ What the reviewer actually sends to the model is assembled in
   imported skills (`source: imported_file|imported_url|community`) are stored
   disabled until a user enables them. Archives are unpacked in the browser and
   only text entries reach `POST /skills/import/preview`, which stores nothing.
+- **PR intent (M3).** `GET /pulls/:id/intent` returns `PrIntentResponse`
+  (`ready · stale · deriving · failed`) and starts a background derivation when no
+  row exists; `POST` re-derives (202, 10/min). Both are workspace-scoped (404
+  otherwise). A review run resolves the intent once per batch
+  (`IntentService.forReview`): when available the prompt gains a fenced
+  `## PR intent` section (untrusted, `pr-intent`) after the PR description,
+  `INTENT_USAGE_RULES` join the system message, each finding carries `scope`, and
+  `applyScopeFilter` runs after grounding. When it is unavailable the run proceeds
+  exactly as before. The classifier uses the `review_intent` feature model; the two
+  calls are logged as `llm_call: intent_classifier` and `llm_call: review`. See
+  [../docs/intent-layer.md](../docs/intent-layer.md).
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.

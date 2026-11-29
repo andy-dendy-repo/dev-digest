@@ -93,6 +93,18 @@ d('seeded M3 intents (Testcontainers pg)', () => {
     expect(row!.sources.map((s) => `${s.kind}:${s.status}`)).toEqual(
       expect.arrayContaining(['repo_doc:used', 'web_doc:unavailable']),
     );
+    expect(row!.sources.find((s) => s.ref === 'specs/rate-limit-overrides.md')).toMatchObject({
+      kind: 'repo_doc',
+      status: 'used',
+    });
+    // every missing_context entry corresponds to an unavailable source with the same reason
+    for (const m of row!.missingContext) {
+      expect(row!.sources.find((s) => s.ref === m.ref)).toMatchObject({ status: 'unavailable', reason: m.reason });
+    }
+
+    const pr482 = await prByNumber(482);
+    const [row482] = await pg.handle.db.select().from(t.prIntent).where(eq(t.prIntent.prId, pr482.id));
+    expect(row482!.confidence).toBe('medium');
   });
 
   it('GET /pulls/:id/intent returns ready for #483 with zero LLM calls', async () => {

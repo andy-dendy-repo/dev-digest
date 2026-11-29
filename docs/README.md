@@ -9,6 +9,8 @@ is the single source of truth.
 ## Contents
 - [agent-prompts/](agent-prompts/README.md) — system prompts for the built-in reviewer agents and guidance on choosing a model
 - [m2-experiment.md](m2-experiment.md) — M2 live results: conventions extracted from this repo; API Contract Reviewer without vs with skills
+- [intent-layer.md](intent-layer.md) — M3: how the PR intent is derived, stored, injected into reviews and used to filter findings
+- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design
 - Module-level docs: `server/docs/` · `client/docs/` · `reviewer-core/docs/` · `e2e/docs/`
 
 ## Layout
