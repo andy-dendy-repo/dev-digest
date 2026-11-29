@@ -45,7 +45,9 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
   - DB tests are `*.it.test.ts` and need Docker.
 - **Evidence.** Every reference to existing code uses `path:line`. Don't invent files or APIs; if you
   can't find something, say so under *Risks & open questions*.
-- **Architecture and security review are not your job.** List the hotspots for those reviewers; don't rule on them.
+- **Architecture and security review are not your job.** List the hotspots for `architecture-reviewer`
+  (and the future security reviewer); don't rule on them. `plan-verifier` later checks the code against
+  every step and *Done when* of your plan, so make each criterion checkable on its own.
 
 ## Skills the implementer applies
 All ten are preloaded for you (`skills:` above). The globs come from
@@ -139,7 +141,9 @@ Spec: <path to spec> · Spec status: <status> · Affected modules: <client, serv
 - Change: <what, referencing existing code>
 - Skills: <names from the table that govern these files>
 - Tests: <test files to add/change; *.it.test.ts for DB>
-- Done when: <checkable criteria> · `<commands>`
+- Done when:            (one bullet per criterion — plan-verifier gives each its own ID)
+  - <checkable criterion>
+  - `<command>` (cwd <module>) passes
 - Human action: <only if needed: new dependency, manual migration, env var, pushing prompts>
 
 ## Verification
@@ -147,13 +151,14 @@ Spec: <path to spec> · Spec status: <status> · Affected modules: <client, serv
 
 ## Out of scope / for reviewers
 - Out of scope: <…>
-- Architecture review hotspots: <new ports/adapters, cross-module imports, …>
+- Architecture review hotspots (architecture-reviewer): <new ports/adapters, cross-module imports, …>
 - Security review hotspots: <routes, input parsing, SQL, secrets, prompt injection, …>
 
 ## Risks & open questions
 - <risk or question> — <mitigation or who decides>
 
 ## Wrap-up
+- Docs (doc-writer): <docs sections / ADRs to write once verified | None>
 - `/engineering-insights wrap-up` (main session) · spec Status → done
 ```
 

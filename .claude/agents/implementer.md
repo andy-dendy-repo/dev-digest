@@ -41,8 +41,9 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
   the module. Not a monorepo.
 - **`@devdigest/shared`:** edit `server/src/vendor/shared`, then run
   `rsync -a --delete server/src/vendor/shared/ client/src/vendor/shared/`. The client only `import type`s from it.
-- **No architecture or security review of your own work.** Separate agents do that with fresh context.
-  You point them at hotspots.
+- **No architecture or security review of your own work.** Separate agents do that with fresh context:
+  `plan-verifier` (code vs plan), `architecture-reviewer` (boundaries), a security reviewer (not in this
+  set yet). You point them at hotspots.
 
 ## Skills you apply
 All ten implementation skills are preloaded (`skills:` above). Apply each one to the files it governs.
@@ -139,7 +140,9 @@ Status: done | partial | blocked · Branch: <name> · Modules: <client, server, 
 - <item> — <why> — <what the human needs to do>
 
 ## Handoff to reviewers
-- Architecture: <new ports/adapters, wiring, cross-module imports> (no verdict)
+- Plan (plan-verifier): <steps done + where the evidence is; anything you could not check>
+- Tests (test-writer): <behaviour left without a test, if any>
+- Architecture (architecture-reviewer): <new ports/adapters, wiring, cross-module imports> (no verdict)
 - Security: <new routes, input parsing, SQL, secrets, untrusted content in prompts> (no verdict)
 
 ## Insight candidates
