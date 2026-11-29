@@ -1,0 +1,21 @@
+{
+  "name": "Conventions page lists seeded candidates and opens the skill modal",
+  "description": "From the seeded repo's PR list, opens Skills Lab → Conventions, confirms the three seeded candidates render with evidence and the '1 of 3 accepted' counter, opens Create skill and checks the draft built from the accepted convention, then cancels. Exercises the M2 conventions routes (list, skill-draft), ConventionsView, ConventionCard and ConventionSkillModal. Read-only seeded data (no model call, nothing saved).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the seeded repo's PR list" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "the shell and repo context have rendered" },
+    { "cmd": ["find", "text", "Conventions", "click"], "label": "open Skills Lab → Conventions in the sidebar" },
+    { "cmd": ["wait", "--url", "/conventions"], "label": "conventions route reached" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "conventions fetch settles" },
+    { "cmd": ["wait", "--text", "Conventions in payments-api"], "label": "page heading names the repo" },
+    { "cmd": ["wait", "--text", "Always use async/await instead of .then() chains"], "label": "seeded accepted convention is visible" },
+    { "cmd": ["wait", "--text", "src/lib/redis.ts:1-9"], "label": "evidence shows file:lines" },
+    { "cmd": ["wait", "--text", "1 of 3 accepted"], "label": "accepted counter" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Create skill"], "label": "open the Create skill modal" },
+    { "cmd": ["wait", "--text", "Create skill from conventions"], "label": "modal is open" },
+    { "cmd": ["wait", "--text", "payments-api-conventions.md"], "label": "draft is named after the repo" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Cancel"], "label": "cancel without saving" },
+    { "cmd": ["wait", "--text", "1 of 3 accepted"], "label": "back on the page, nothing changed" }
+  ]
+}

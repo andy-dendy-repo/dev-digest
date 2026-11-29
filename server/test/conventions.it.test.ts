@@ -92,6 +92,14 @@ d('conventions API', () => {
   }
   const goodLlm = () => new MockLLMProvider('openai', { structuredBySchema: { ConventionExtraction: EXTRACTION } });
 
+  it('seeds the demo repo with three conventions once (re-seed keeps decisions)', async () => {
+    const [demo] = await pg.handle.db.select().from(t.repos).where(eq(t.repos.fullName, 'acme/payments-api'));
+    const rows = () => pg.handle.db.select().from(t.conventions).where(eq(t.conventions.repoId, demo!.id));
+    expect((await rows()).map((r) => r.status).sort()).toEqual(['accepted', 'pending', 'pending']);
+    await seed(pg.handle.db);
+    expect(await rows()).toHaveLength(3);
+  });
+
   it('shows an empty list before the first run', async () => {
     const app = await makeApp(goodLlm());
     const res = await app.inject({ method: 'GET', url: `/repos/${repoId}/conventions` });
