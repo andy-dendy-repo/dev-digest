@@ -1,0 +1,1 @@
+export { IntentStrip } from "./IntentStrip";

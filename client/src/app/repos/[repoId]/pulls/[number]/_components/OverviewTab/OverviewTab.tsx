@@ -3,6 +3,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel } from "@devdigest/ui";
+import { IntentCard } from "../IntentCard";
 import { s } from "./styles";
 
 interface OverviewTabProps {
@@ -13,6 +14,7 @@ export function OverviewTab({ prBody }: OverviewTabProps) {
   const t = useTranslations("prReview");
   return (
     <>
+      <IntentCard prBody={prBody} />
       {prBody && (
         <section>
           <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>

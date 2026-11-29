@@ -4,6 +4,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePullDetail, usePulls } from "@/lib/hooks/pulls";
+import { intentKeys } from "@/lib/hooks/intent";
 import { runKeys, useDeleteRun, usePrActiveRuns, usePrReviews, usePrRuns } from "@/lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { countFindings, prDetailHref, prIdForNumber } from "./helpers";
@@ -62,6 +63,7 @@ export function usePrDetail(repoId: string, number: string) {
     onRunDone: () => {
       refreshActiveRuns();
       if (prId) qc.invalidateQueries({ queryKey: runKeys.history(prId) });
+      if (prId) qc.invalidateQueries({ queryKey: intentKeys.byPr(prId) });
       refetchReviews();
     },
   };

@@ -2,11 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import type { IntentSource, LLMProvider, PrIntentRecord, RepoRef, StructuredRequest, StructuredResult, IssueMeta } from '@devdigest/shared';
 import { PrIntentResponse } from '@devdigest/shared';
 import { MockDocFetcher, MockGitClient, MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
-import { NotFoundError } from '../src/platform/errors.js';
+import { z } from 'zod';
+import { ConfigError, ExternalServiceError, NotFoundError } from '../src/platform/errors.js';
+import { TimeoutError } from '../src/platform/resilience.js';
 import { resolveFeatureModel } from '../src/modules/settings/feature-models.js';
 import type { Logger } from '../src/modules/reviews/ports.js';
 import { IntentService } from '../src/modules/intent/service.js';
 import type {
+  ForReviewResult,
   IntentPullContext,
   IntentStore,
   StoredIntent,
@@ -155,7 +158,13 @@ class GatedLLM extends MockLLMProvider {
   }
 }
 
-const structuredCalls = (llm: MockLLMProvider) => llm.calls.filter((c) => c.method === 'completeStructured');
+/** Narrows a forReview result to the arms that carry an intent. */
+function withIntent(res: ForReviewResult): Extract<ForReviewResult, { intent: unknown }> {
+  if (res.origin === 'unavailable') throw new Error(`expected an intent, got unavailable (${res.reason})`);
+  return res;
+}
+
+const structuredCalls =(llm: MockLLMProvider) => llm.calls.filter((c) => c.method === 'completeStructured');
 
 function capture() {
   const entries: { level: string; obj: Record<string, unknown>; msg?: string }[] = [];
@@ -327,10 +336,10 @@ describe('IntentService in-flight dedupe', () => {
     await vi.waitFor(() => expect(llm.started).toBeGreaterThan(0));
     llm.release();
 
-    const res = await review;
+    const res = withIntent(await review);
     expect(res.origin).toBe('derived');
     expect(res.intent).toMatchObject({ intent: CLASSIFICATION.intent, in_scope: CLASSIFICATION.in_scope, confidence: 'high' });
-    expect(res.record?.pr_id).toBe(PR_ID);
+    expect(res.record.pr_id).toBe(PR_ID);
     expect(llm.started).toBe(1);
     expect(structuredCalls(llm)).toHaveLength(1);
   });
@@ -359,7 +368,7 @@ describe('IntentService failures', () => {
     return llm;
   };
 
-  it('LLM failure: the row is saved failed with a short safe error; the response has intent null + error', async () => {
+  it('LLM failure: the row stores the fixed reason code; the response has intent null + reason, no provider text', async () => {
     const leak = `${'x'.repeat(600)} ${KEY_SENTINEL}`;
     const { service, store } = make({ llm: failing(leak) });
 
@@ -367,15 +376,13 @@ describe('IntentService failures', () => {
     await settled(service);
 
     const row = store.rows.get(PR_ID);
-    expect(row).toMatchObject({ status: 'failed', headSha: 'aaaaaaa1' });
+    expect(row).toMatchObject({ status: 'failed', headSha: 'aaaaaaa1', error: 'provider_error' });
     const res = await service.get(WS, PR_ID);
     expect(PrIntentResponse.safeParse(res).success).toBe(true);
-    expect(res).toMatchObject({ status: 'failed', intent: null });
-    const error = (res as { error?: string | null }).error ?? '';
-    expect(error.length).toBeGreaterThan(0);
-    expect(error.length).toBeLessThanOrEqual(400); // provider text is capped (300) plus a short prefix
-    expect(error).not.toContain(KEY_SENTINEL);
-    expect((row as { error: string }).error).toBe(error);
+    expect(res).toEqual({ status: 'failed', intent: null, reason: 'provider_error' });
+    expect(JSON.stringify(res)).not.toContain(KEY_SENTINEL);
+    expect(JSON.stringify(res)).not.toContain('xxxxx');
+    expect((row as { error: string }).error).toBe((res as { reason: string }).reason);
   });
 
   it('a failed row is served as failed (no automatic retry); rederive recovers', async () => {
@@ -415,7 +422,7 @@ describe('IntentService.forReview', () => {
   it('stored: a ready row at the current head is used without an LLM call', async () => {
     const { service, store, llm } = make();
     store.rows.set(PR_ID, { status: 'ready', record: readyRecord({ confidence: 'medium' }) });
-    const res = await service.forReview(WS, PR_ID);
+    const res = withIntent(await service.forReview(WS, PR_ID));
     expect(res.origin).toBe('stored');
     expect(res.intent).toEqual({ intent: 'Stored intent', in_scope: ['a'], out_of_scope: ['b'], confidence: 'medium' });
     expect(res.record).toMatchObject({ pr_id: PR_ID, head_sha: 'aaaaaaa1' });
@@ -425,18 +432,18 @@ describe('IntentService.forReview', () => {
   it('stale: a ready row for an older head is still used (and flagged), not re-derived', async () => {
     const { service, store, llm } = make();
     store.rows.set(PR_ID, { status: 'ready', record: readyRecord({ head_sha: 'oldoldo0' }) });
-    const res = await service.forReview(WS, PR_ID);
+    const res = withIntent(await service.forReview(WS, PR_ID));
     expect(res.origin).toBe('stale');
-    expect(res.intent?.intent).toBe('Stored intent');
-    expect(res.record?.head_sha).toBe('oldoldo0');
+    expect(res.intent.intent).toBe('Stored intent');
+    expect(res.record.head_sha).toBe('oldoldo0');
     expect(structuredCalls(llm)).toHaveLength(0);
   });
 
   it('derived: no row → derives, stores it, and returns it', async () => {
     const { service, store, llm } = make();
-    const res = await service.forReview(WS, PR_ID);
+    const res = withIntent(await service.forReview(WS, PR_ID));
     expect(res.origin).toBe('derived');
-    expect(res.intent?.intent).toBe(CLASSIFICATION.intent);
+    expect(res.intent.intent).toBe(CLASSIFICATION.intent);
     expect(store.rows.get(PR_ID)?.status).toBe('ready');
     expect(structuredCalls(llm)).toHaveLength(1);
     // the next review reuses it
@@ -459,11 +466,165 @@ describe('IntentService.forReview', () => {
     };
     const { service } = make({ llm });
     const res = await service.forReview(WS, PR_ID);
-    expect(res.origin).toBe('unavailable');
-    expect(res.intent).toBeUndefined();
-    expect(res.record).toBeUndefined();
-    expect(typeof res.reason).toBe('string');
-    expect((res.reason ?? '').length).toBeLessThanOrEqual(400);
+    expect(res).toEqual({ origin: 'unavailable', reason: 'provider_error' });
+  });
+});
+
+describe('IntentService failure reason mapping', () => {
+  const llmThrowing = (err: unknown) => {
+    const llm = new MockLLMProvider('openai');
+    llm.completeStructured = async () => {
+      throw err;
+    };
+    return llm;
+  };
+  const zodError = () => {
+    const parsed = z.object({ a: z.string() }).safeParse({});
+    if (parsed.success) throw new Error('unreachable');
+    return parsed.error;
+  };
+
+  /** forReview exposes the code; the stored row and the GET response must carry the same one. */
+  async function expectReason(service: IntentService, store: FakeStore, reason: string) {
+    const res = await service.forReview(WS, PR_ID);
+    expect(res).toEqual({ origin: 'unavailable', reason });
+    expect(store.rows.get(PR_ID)).toMatchObject({ status: 'failed', error: reason });
+    const got = await service.get(WS, PR_ID);
+    expect(PrIntentResponse.parse(got)).toEqual({ status: 'failed', intent: null, reason });
+  }
+
+  it.each([
+    ['a timeout from the classifier', () => new TimeoutError(60_000), 'timeout'],
+    ['a ConfigError from the classifier', () => new ConfigError('OPENAI_API_KEY is not configured'), 'no_provider_key'],
+    ['a Zod error from the classifier', () => zodError(), 'invalid_output'],
+    ['"schema validation" text', () => new Error('Response failed schema validation'), 'invalid_output'],
+    ['"no choices" text', () => new Error('provider returned no choices'), 'invalid_output'],
+    ['"invalid json" text', () => new Error('Invalid JSON in model output'), 'invalid_output'],
+    ['any other classifier error', () => new Error('upstream 503'), 'provider_error'],
+  ])('%s -> %s', async (_name, mk, reason) => {
+    const { service, store } = make({ llm: llmThrowing(mk()) });
+    await expectReason(service, store, reason);
+  });
+
+  // Adapters throw ExternalServiceError for bad model output too (openai.ts); the phase decides, not the class.
+  it('an ExternalServiceError "schema validation" from the classifier -> invalid_output, not github_unavailable', async () => {
+    const { service, store } = make({
+      llm: llmThrowing(new ExternalServiceError('OpenAI structured output failed schema validation')),
+    });
+    await expectReason(service, store, 'invalid_output');
+  });
+
+  it('a plain ExternalServiceError from the classifier -> provider_error, not github_unavailable', async () => {
+    const { service, store } = make({ llm: llmThrowing(new ExternalServiceError('upstream 502')) });
+    await expectReason(service, store, 'provider_error');
+  });
+
+  it('a ConfigError during preparation (settings read) -> internal, not github_unavailable', async () => {
+    const { service, store } = withPrep({
+      settings: {
+        list: async () => {
+          throw new ConfigError('bad feature model setting');
+        },
+      },
+    });
+    await expectReason(service, store, 'internal');
+  });
+
+  it('a missing provider key (llm factory throws ConfigError) -> no_provider_key', async () => {
+    const { service, store } = make();
+    const broken = new IntentService({
+      store,
+      settings: { list: async () => [] },
+      llm: async () => {
+        throw new ConfigError('OPENROUTER_API_KEY is not configured');
+      },
+      resolvers: { github: new SentinelGitHub(), git: new MockGitClient(), docFetcher: new MockDocFetcher() },
+      countTokens: (t) => t.length,
+    });
+    await expectReason(broken, store, 'no_provider_key');
+  });
+
+  function withPrep(over: { store?: FakeStore; settings?: { list: () => Promise<never[]> } }) {
+    const store = over.store ?? new FakeStore();
+    const service = new IntentService({
+      store,
+      settings: over.settings ?? { list: async () => [] },
+      llm: async () => new MockLLMProvider('openai', { structuredBySchema: { IntentClassification: CLASSIFICATION } }) as LLMProvider,
+      resolvers: {
+        github: new SentinelGitHub(),
+        git: new MockGitClient({ filesAt: { 'specs/rate-limit.md': 'plan' } }),
+        docFetcher: new MockDocFetcher(),
+      },
+      countTokens: (t) => t.length,
+    });
+    return { service, store };
+  }
+
+  // Resolvers degrade a failing GitHub source to `missing_context`, so an ExternalServiceError
+  // only escapes preparation from elsewhere in it (here the settings read, before the classifier phase).
+  it('an ExternalServiceError during preparation (before the classifier call) -> github_unavailable', async () => {
+    const { service, store } = withPrep({
+      settings: {
+        list: async () => {
+          throw new ExternalServiceError('GitHub is down');
+        },
+      },
+    });
+    await expectReason(service, store, 'github_unavailable');
+  });
+
+  it('a GitHub failure on one source is not a derivation failure: it lands in missing_context', async () => {
+    class DownGitHub extends SentinelGitHub {
+      async getIssue(): Promise<IssueMeta> {
+        throw new ExternalServiceError('GitHub is down');
+      }
+    }
+    const down = new IntentService({
+      store: new FakeStore(),
+      settings: { list: async () => [] },
+      llm: async () => new MockLLMProvider('openai', { structuredBySchema: { IntentClassification: CLASSIFICATION } }) as LLMProvider,
+      resolvers: { github: new DownGitHub(), git: new MockGitClient(), docFetcher: new MockDocFetcher() },
+      countTokens: (t) => t.length,
+    });
+    expect((await down.forReview(WS, PR_ID)).origin).toBe('derived');
+  });
+
+  it('any other preparation/store error -> internal', async () => {
+    const store = new FakeStore();
+    store.saveReady = async () => {
+      throw new Error('connection terminated');
+    };
+    const { service } = withPrep({ store });
+    await expectReason(service, store, 'internal');
+  });
+
+  it('a stored failed row with an unknown code is served as `internal`', async () => {
+    const { service, store } = make();
+    await store.saveFailed({ prId: PR_ID, headSha: 'aaaaaaa1', provider: 'openai', model: 'm', error: 'legacy free text' });
+    expect(await service.get(WS, PR_ID)).toEqual({ status: 'failed', intent: null, reason: 'internal' });
+  });
+
+  it('masks ghp_, github_pat_ and sk- tokens: none reaches the log or the response, but a warn is logged', async () => {
+    // every GitHub token prefix (p o u s r), a fine-grained PAT with `_` inside its body, and an sk- key
+    const GH = ['ghp', 'gho', 'ghu', 'ghs', 'ghr'].map((p) => `${p}_SENTINEL123abcDEF456`);
+    const PAT = 'github_pat_SENTINEL_11AAAbbb22_tailPART9';
+    const SK = 'sk-SENTINEL789zzyyxx';
+    const secrets = [...GH, PAT, SK];
+    const fragments = ['SENTINEL', '11AAAbbb22', 'tailPART9', 'DEF456', 'zzyyxx'];
+    const { service, store } = make({
+      llm: llmThrowing(new Error(`401 for ${GH.join(' ')} and\n${PAT} and ${SK} denied`)),
+    });
+    const { logger, entries } = capture();
+
+    const res = await service.forReview(WS, PR_ID, logger);
+
+    expect(res).toEqual({ origin: 'unavailable', reason: 'provider_error' });
+    const logged = JSON.stringify(entries);
+    expect(entries.some((e) => e.level === 'warn')).toBe(true);
+    expect(logged).toContain('401 for');
+    for (const s of [...secrets, ...fragments]) expect(logged, s).not.toContain(s);
+    const out = JSON.stringify([res, await service.get(WS, PR_ID), store.rows.get(PR_ID)]);
+    for (const s of [...secrets, ...fragments]) expect(out, s).not.toContain(s);
   });
 });
 

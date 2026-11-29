@@ -331,14 +331,27 @@ describe('M3 intent-layer contracts', () => {
   });
 
   it('PrIntentResponse: every status; intent null while deriving; unknown status rejected', () => {
-    for (const status of ['none', 'deriving', 'failed']) {
+    for (const status of ['none', 'deriving']) {
       expect(() => PrIntentResponse.parse({ status, intent: null })).not.toThrow();
     }
     for (const status of ['ready', 'stale']) {
       expect(PrIntentResponse.parse({ status, intent: record }).intent).toEqual(record);
     }
-    expect(PrIntentResponse.parse({ status: 'failed', intent: null, error: 'boom' }).error).toBe('boom');
+    expect(PrIntentResponse.parse({ status: 'failed', intent: null, reason: 'provider_error' })).toEqual({
+      status: 'failed',
+      intent: null,
+      reason: 'provider_error',
+    });
     expect(() => PrIntentResponse.parse({ status: 'pending', intent: null })).toThrow();
+  });
+
+  it('PrIntentResponse: failed needs a known reason code (no free-text error)', () => {
+    for (const reason of ['no_provider_key', 'provider_error', 'timeout', 'invalid_output', 'github_unavailable', 'internal']) {
+      expect(PrIntentResponse.parse({ status: 'failed', intent: null, reason })).toMatchObject({ reason });
+    }
+    expect(() => PrIntentResponse.parse({ status: 'failed', intent: null })).toThrow();
+    expect(() => PrIntentResponse.parse({ status: 'failed', intent: null, error: 'boom' })).toThrow();
+    expect(() => PrIntentResponse.parse({ status: 'failed', intent: null, reason: 'upstream 503' })).toThrow();
   });
 
   it('PrIntentResponse: ready/stale require a record; none/deriving/failed forbid one', () => {

@@ -35,6 +35,11 @@ vi.mock("@/lib/hooks/pulls", () => ({
   usePrComments: () => ({ data: [] }),
   useCreatePrComment: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/hooks/intent", () => ({
+  intentKeys: { byPr: (id: string) => ["intent", id] },
+  usePrIntent: () => ({ data: undefined }),
+  useRederiveIntent: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/lib/hooks/agents", () => ({ useAgents: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/trace", () => ({ useRunTrace: () => ({ data: undefined, isLoading: false }) }));
 vi.mock("@/lib/hooks/reviews", () => ({

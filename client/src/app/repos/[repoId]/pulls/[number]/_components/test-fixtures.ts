@@ -1,5 +1,5 @@
 /* Test fixtures shared by the PR-detail component tests. */
-import type { FindingRecord, ReviewRecord, RunSummary, Severity } from "@devdigest/shared";
+import type { FindingRecord, PrIntentRecord, ReviewRecord, RunSummary, Severity } from "@devdigest/shared";
 
 export function finding(o: Partial<FindingRecord> & { id: string }): FindingRecord {
   return {
@@ -56,6 +56,31 @@ export function runSummary(o: Partial<RunSummary> & { run_id: string }): RunSumm
     ran_at: "2026-06-11T18:44:34.000Z",
     score: null,
     blockers: null,
+    ...o,
+  };
+}
+
+export function intentRecord(o: Partial<PrIntentRecord> = {}): PrIntentRecord {
+  return {
+    pr_id: "pr-1",
+    intent: "Add per-key rate limit overrides to the public API.",
+    in_scope: ["Override table", "Limiter lookup"],
+    out_of_scope: ["Billing changes"],
+    confidence: "high",
+    sources: [
+      { id: "doc-1", kind: "repo_doc", ref: "specs/rate-limit.md", status: "used", chars: 900 },
+      { id: "issue-1", kind: "issue", ref: "https://github.com/acme/api/issues/7", title: "Rate limits", status: "truncated", chars: 3000 },
+      { id: "doc-2", kind: "web_doc", ref: "https://wiki.example.com/plan", status: "unavailable", chars: 0, reason: "requires auth" },
+    ],
+    missing_context: [{ ref: "https://wiki.example.com/plan", reason: "requires auth" }],
+    notes: null,
+    head_sha: "abc123",
+    provider: "openrouter",
+    model: "deepseek/deepseek-v4-flash",
+    tokens_in: 100,
+    tokens_out: 50,
+    cost_usd: null,
+    derived_at: "2026-06-11T18:44:34.000Z",
     ...o,
   };
 }

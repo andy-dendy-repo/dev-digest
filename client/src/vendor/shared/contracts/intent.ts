@@ -74,12 +74,23 @@ export const PrIntentRecord = Intent.extend({
 });
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 
+/** Why a derivation failed: a fixed code, never provider text (the detail stays in the server log). */
+export const IntentFailureReason = z.enum([
+  'no_provider_key',
+  'provider_error',
+  'timeout',
+  'invalid_output',
+  'github_unavailable',
+  'internal',
+]);
+export type IntentFailureReason = z.infer<typeof IntentFailureReason>;
+
 /** `GET /pulls/:id/intent`. `intent` is a record only when status is ready/stale, null otherwise. */
 export const PrIntentResponse = z.discriminatedUnion('status', [
-  z.object({ status: z.literal(IntentStatus.enum.ready), intent: PrIntentRecord, error: z.string().nullish() }),
-  z.object({ status: z.literal(IntentStatus.enum.stale), intent: PrIntentRecord, error: z.string().nullish() }),
-  z.object({ status: z.literal(IntentStatus.enum.none), intent: z.null(), error: z.string().nullish() }),
-  z.object({ status: z.literal(IntentStatus.enum.deriving), intent: z.null(), error: z.string().nullish() }),
-  z.object({ status: z.literal(IntentStatus.enum.failed), intent: z.null(), error: z.string().nullish() }),
+  z.object({ status: z.literal(IntentStatus.enum.ready), intent: PrIntentRecord }),
+  z.object({ status: z.literal(IntentStatus.enum.stale), intent: PrIntentRecord }),
+  z.object({ status: z.literal(IntentStatus.enum.none), intent: z.null() }),
+  z.object({ status: z.literal(IntentStatus.enum.deriving), intent: z.null() }),
+  z.object({ status: z.literal(IntentStatus.enum.failed), intent: z.null(), reason: IntentFailureReason }),
 ]);
 export type PrIntentResponse = z.infer<typeof PrIntentResponse>;

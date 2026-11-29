@@ -39,4 +39,16 @@ describe("VerdictBanner (smoke)", () => {
     );
     expect(screen.getByTitle(/^Run cost/)).toHaveTextContent("$0.014 · 8.2K→1.3K");
   });
+
+  it("shows the out-of-scope filtered count only when it is above zero", () => {
+    const base = { verdict: "comment", summary: null, score: 80, findingsCount: 0, blockers: 0 } as const;
+    const { rerender } = renderWithIntl(<VerdictBanner {...base} scopeFiltered={3} />);
+    expect(screen.getByText("3 out-of-scope comments filtered")).toBeInTheDocument();
+    rerender(<VerdictBanner {...base} scopeFiltered={1} />);
+    expect(screen.getByText("1 out-of-scope comment filtered")).toBeInTheDocument();
+    rerender(<VerdictBanner {...base} scopeFiltered={0} />);
+    expect(screen.queryByText(/out-of-scope/)).not.toBeInTheDocument();
+    rerender(<VerdictBanner {...base} scopeFiltered={null} />);
+    expect(screen.queryByText(/out-of-scope/)).not.toBeInTheDocument();
+  });
 });

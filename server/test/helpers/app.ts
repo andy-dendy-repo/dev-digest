@@ -16,7 +16,7 @@ import type { IntentPort } from '../../src/modules/intent/ports.js';
  * Explicit `overrides.intent` / `overrides.llm.openrouter` always win.
  */
 export const offlineIntent: IntentPort = {
-  forReview: async () => ({ origin: 'unavailable', reason: 'test' }),
+  forReview: async () => ({ origin: 'unavailable', reason: 'internal' }),
   get: async () => ({ status: 'deriving', intent: null }),
   rederive: async () => ({ status: 'deriving', intent: null }),
 };
