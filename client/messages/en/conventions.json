@@ -1,4 +1,7 @@
 {
+  "meta": {
+    "title": "Conventions"
+  },
   "page": {
     "crumbLab": "Skills Lab",
     "crumbConventions": "Conventions",
@@ -15,12 +18,41 @@
       "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
       "cta": "Run extraction"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
+    "lastScan": "last scan {when}",
+    "scanResult": "Sampled {files, plural, one {# file} other {# files}} · {dropped, plural, =0 {every candidate was grounded} one {# candidate dropped: its evidence was not found in the code} other {# candidates dropped: their evidence was not found in the code}}",
+    "scanningHint": "Reading the top-ranked files and asking the Conventions model once. This can take a minute.",
+    "deselectAll": "Deselect all",
+    "acceptedCount": "{accepted} of {total} accepted",
+    "createSkill": "Create skill",
+    "createSkillHint": "Accept at least one convention first."
   },
   "card": {
     "confidence": "Confidence",
     "accepted": "Accepted",
+    "accept": "Accept",
     "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "acceptAsSkill": "Accept as Skill",
+    "reject": "Reject",
+    "rejected": "Rejected",
+    "edit": "Edit rule",
+    "save": "Save",
+    "cancel": "Cancel",
+    "ruleLabel": "Convention rule",
+    "copy": "Copy snippet",
+    "copied": "Copied",
+    "openOnGithub": "Open {path} on GitHub",
+    "statusPending": "Not reviewed"
+  },
+  "skillModal": {
+    "title": "Create skill from conventions",
+    "merged": "Merged from <b>{count, plural, one {# accepted convention} other {# accepted conventions}}</b> in <hl>{repo}</hl>. Everything below is editable before you save.",
+    "enabledHint": "Whether this block is added to agents' prompts.",
+    "footer": "Saved as v1 · added to Skills Lab",
+    "submit": "Create skill",
+    "creating": "Creating…",
+    "cancel": "Cancel",
+    "loading": "Building the draft…",
+    "created": "Skill \"{name}\" created. Link it to an agent in the agent's Skills tab."
   }
 }

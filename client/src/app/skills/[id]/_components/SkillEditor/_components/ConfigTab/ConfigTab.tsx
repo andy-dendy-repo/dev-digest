@@ -9,7 +9,7 @@ import type { Skill, SkillType } from "@devdigest/shared";
 import { useUpdateSkill } from "@/lib/hooks/skills";
 import { useToast } from "@/lib/toast";
 import { SKILL_TYPES } from "@/lib/skills";
-import { MarkdownEditor } from "@/app/skills/_components/MarkdownEditor";
+import { MarkdownEditor } from "@/components/skills/MarkdownEditor";
 import { changedFields, type SkillDraft } from "../../helpers";
 import { s } from "./styles";
 
