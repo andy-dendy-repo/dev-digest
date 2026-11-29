@@ -20,6 +20,8 @@ import type {
   IssueMeta,
   LinkedRef,
   GistContent,
+  DocFetcher,
+  DocFetchResult,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -134,7 +136,7 @@ export interface MockGitHubOptions {
   comments?: PrReviewComment[];
   /** Returned by getClosingIssues. */
   closingIssues?: LinkedRef[];
-  /** File text by path, returned by getContent (missing → ExternalServiceError). */
+  /** File text by `owner/name:path`, returned by getContent (missing → ExternalServiceError). */
   contents?: Record<string, string>;
   /** Gists by id, returned by getGist (missing → ExternalServiceError). */
   gists?: Record<string, GistContent>;
@@ -251,8 +253,8 @@ export class MockGitHubClient implements GitHubClient {
     return this.opts.closingIssues ?? [];
   }
 
-  async getContent(_owner: string, _repo: string, _ref: string, path: string): Promise<string> {
-    const text = this.opts.contents?.[path];
+  async getContent(repo: RepoRef, _ref: string, path: string): Promise<string> {
+    const text = this.opts.contents?.[`${repo.owner}/${repo.name}:${path}`];
     if (text === undefined) throw new ExternalServiceError(`${path} not found`);
     return text;
   }
@@ -265,6 +267,19 @@ export class MockGitHubClient implements GitHubClient {
 
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+}
+
+// ---------- Mock DocFetcher ----------
+/** Returns canned results by URL; an unknown URL is a `network_error`. Records every call. */
+export class MockDocFetcher implements DocFetcher {
+  public fetched: string[] = [];
+
+  constructor(private results: Record<string, DocFetchResult> = {}) {}
+
+  async fetchText(url: string): Promise<DocFetchResult> {
+    this.fetched.push(url);
+    return this.results[url] ?? { ok: false, reason: 'network_error' };
   }
 }
 

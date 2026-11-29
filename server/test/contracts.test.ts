@@ -13,6 +13,7 @@ import {
   MemoryItem,
   RunTrace,
   RunStats,
+  RunSummary,
   Settings,
   Repo,
   PrDetail,
@@ -346,6 +347,26 @@ describe('M3 intent-layer contracts', () => {
     for (const status of ['none', 'deriving', 'failed']) {
       expect(() => PrIntentResponse.parse({ status, intent: record })).toThrow();
     }
+  });
+
+  it('rejects negative counts and non-positive issue numbers', () => {
+    expect(() => IntentSource.parse({ ...source, chars: -1 })).toThrow();
+    expect(IntentSource.parse({ ...source, chars: 0 }).chars).toBe(0);
+    expect(() => PrIntentRecord.parse({ ...record, tokens_in: -1 })).toThrow();
+    expect(() => PrIntentRecord.parse({ ...record, tokens_out: -1 })).toThrow();
+    const stats = { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' };
+    expect(() => RunStats.parse({ ...stats, scope_filtered: -1 })).toThrow();
+    expect(RunStats.parse({ ...stats, scope_filtered: 0 }).scope_filtered).toBe(0);
+    const summary = {
+      run_id: 'r1', agent_id: null, agent_name: null, provider: null, model: null, status: 'done',
+      error: null, duration_ms: 1, tokens_in: 1, tokens_out: 1, cost_usd: null, findings_count: 0,
+      grounding: null, ran_at: null, score: null, blockers: null,
+    };
+    expect(RunSummary.parse({ ...summary, scope_filtered: 0 }).scope_filtered).toBe(0);
+    expect(() => RunSummary.parse({ ...summary, scope_filtered: -1 })).toThrow();
+    expect(LinkedRef.parse({ owner: 'acme', repo: 'api', number: 1 }).number).toBe(1);
+    expect(() => LinkedRef.parse({ owner: 'acme', repo: 'api', number: 0 })).toThrow();
+    expect(() => LinkedRef.parse({ owner: 'acme', repo: 'api', number: -1 })).toThrow();
   });
 
   it('LinkedRef + PrDetail.linked_refs (nullish) and RunStats.scope_filtered', () => {

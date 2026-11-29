@@ -89,7 +89,7 @@ export const prIntent = pgTable(
     costUsd: doublePrecision('cost_usd'),
     status: text('status', { enum: ['ready', 'failed'] }).notNull().default('ready'),
     error: text('error'),
-    derivedAt: timestamp('derived_at', { withTimezone: true }).notNull().default(sql`now()`),
+    derivedAt: timestamp('derived_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
     confidenceCheck: check('pr_intent_confidence_check', sql`${t.confidence} IN ('high', 'medium', 'low')`),

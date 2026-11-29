@@ -125,7 +125,7 @@ DB (one new migration; existing migrations untouched):
 
 New ports / adapters:
 - `GitClient.readFileAt(repo, ref, path)`;
-- `GitHubClient.getClosingIssues(repo, n)`, `getContent(owner, repo, ref, path)`, `getGist(id)`;
+- `GitHubClient.getClosingIssues(repo, n)`, `getContent(repo: RepoRef, ref, path)` (path validated, segments encoded), `getGist(id)`;
 - `DocFetcher.fetchText(url)`.
 
 Each has a mock in `server/src/adapters/mocks.ts`.
