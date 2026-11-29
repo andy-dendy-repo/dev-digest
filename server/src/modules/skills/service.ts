@@ -1,6 +1,6 @@
 import type { Skill, SkillImportPreview } from '@devdigest/shared';
 import { ConflictError } from '../../platform/errors.js';
-import type { CreateSkillInput, SkillImportInput, UpdateSkillInput } from './domain.js';
+import type { CreateSkillWithEvidence, SkillImportInput, UpdateSkillInput } from './domain.js';
 import { isUntrustedSource, withTokenCount } from './helpers.js';
 import { parseSkillImport } from './import-parser.js';
 import type { SkillsServiceDeps } from './ports.js';
@@ -32,7 +32,10 @@ export class SkillsService {
    * Create a skill. Imported sources are always stored disabled (vetting gate):
    * someone else's text must be enabled by a user before it reaches a prompt.
    */
-  async create(workspaceId: string, input: CreateSkillInput): Promise<Skill> {
+  async create(
+    workspaceId: string,
+    input: CreateSkillWithEvidence,
+  ): Promise<Skill> {
     await this.assertNameFree(workspaceId, input.name);
     const source = input.source ?? 'manual';
     const skill = await this.repo.insert({
@@ -43,6 +46,7 @@ export class SkillsService {
       source,
       body: input.body,
       enabled: isUntrustedSource(source) ? false : (input.enabled ?? true),
+      ...(input.evidenceFiles ? { evidenceFiles: input.evidenceFiles } : {}),
     });
     return this.withTokens(skill);
   }

@@ -207,16 +207,85 @@ export const CommunitySkill = z.object({
 });
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
-// ---- Conventions ----
+// ---- Conventions (M2) ----
+/** Review state of an extracted convention. Re-scan replaces only `pending`. */
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
   evidence_path: z.string(),
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
+  /** Derived: `status === 'accepted'`. */
   accepted: z.boolean(),
+  status: ConventionStatus,
+  /** 1-based lines of the snippet in the evidence file (set by the grounding check). */
+  evidence_start_line: z.number().int().nullish(),
+  evidence_end_line: z.number().int().nullish(),
+  created_at: z.string().optional(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
+
+/** GET /repos/:id/conventions — candidates (confidence desc) + when the last scan ran. */
+export const ConventionsView = z.object({
+  candidates: z.array(ConventionCandidate),
+  last_scan_at: z.string().nullable(),
+});
+export type ConventionsView = z.infer<typeof ConventionsView>;
+
+/** POST /repos/:id/conventions/extract — one model call over code-picked samples. */
+export const ConventionExtractResult = z.object({
+  candidates: z.array(ConventionCandidate),
+  /** Files sent to the model (root configs + ranked samples). */
+  sampled_files: z.number().int(),
+  /** Candidates dropped by the grounding check (file or snippet not found). */
+  dropped: z.number().int(),
+});
+export type ConventionExtractResult = z.infer<typeof ConventionExtractResult>;
+
+/** PATCH /conventions/:id — edit the rule text and/or accept / reject. */
+export const UpdateConventionRequest = z
+  .object({
+    rule: z.string().trim().min(1).max(500).optional(),
+    status: ConventionStatus.optional(),
+  })
+  .refine((b) => b.rule !== undefined || b.status !== undefined, {
+    message: 'Provide rule and/or status',
+  });
+export type UpdateConventionRequest = z.infer<typeof UpdateConventionRequest>;
+
+/** PATCH /repos/:id/conventions — set one status on many candidates (e.g. Deselect all). */
+export const BulkConventionStatusRequest = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+  status: ConventionStatus,
+});
+export type BulkConventionStatusRequest = z.infer<typeof BulkConventionStatusRequest>;
+
+/** GET /repos/:id/conventions/skill-draft — a skill built from the ACCEPTED candidates only. */
+export const ConventionSkillDraft = z.object({
+  name: z.string(),
+  description: z.string(),
+  type: SkillType,
+  body: z.string(),
+  convention_ids: z.array(z.string()),
+});
+export type ConventionSkillDraft = z.infer<typeof ConventionSkillDraft>;
+
+/**
+ * POST /repos/:id/conventions/skill — save the (edited) draft as a skill with
+ * type `convention` and source `extracted`. Every id must be accepted in this repo.
+ */
+export const CreateConventionSkillRequest = z.object({
+  name: SkillName,
+  description: z.string().trim().min(1).max(500),
+  type: SkillType.default('convention'),
+  body: z.string().min(1).max(65_536),
+  enabled: z.boolean().default(true),
+  convention_ids: z.array(z.string().uuid()).min(1).max(500),
+});
+export type CreateConventionSkillRequest = z.input<typeof CreateConventionSkillRequest>;
 
 // ---- Agents ----
 // 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a
