@@ -32,6 +32,8 @@ export function createReviewService(container: Container): ReviewService {
     repoIntel: () => container.repoIntel,
     runBus: container.runBus,
     skills: container.skillsRepo,
+    // Lazy: the intent service (and its adapters) is built on first use.
+    intent: { forReview: (...args) => container.intentService.forReview(...args) },
     countTokens: (text) => container.tokenizer.count(text),
   });
   return new ReviewService({

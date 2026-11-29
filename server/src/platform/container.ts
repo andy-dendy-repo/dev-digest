@@ -57,6 +57,9 @@ import type {
   Tokenizer,
 } from '../modules/repo-intel/ports.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
+import { IntentRepository } from '../modules/intent/repository.js';
+import { IntentService } from '../modules/intent/service.js';
+import type { IntentPort } from '../modules/intent/ports.js';
 import { RepoIndexer, type RepoIndexing } from '../modules/repo-intel/indexing.js';
 import { RepoIntelRepository } from '../modules/repo-intel/repository.js';
 import { AstGrepCodeParser } from '../adapters/astgrep/index.js';
@@ -90,6 +93,8 @@ export interface ContainerOverrides {
   llm?: Partial<Record<'openai' | 'anthropic' | 'openrouter', LLMProvider>>;
   /** repo-intel facade (T1.1+) — tests inject mock RepoIntel implementations. */
   repoIntel?: RepoIntel;
+  /** PR intent facade (M3) — tests inject a fake `IntentPort`. */
+  intent?: IntentPort;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
@@ -125,6 +130,7 @@ export class Container {
   private _reposRepo?: ReposPort;
   private _connectionTester?: ConnectionTester;
   private _repoIntel?: RepoIntel;
+  private _intent?: IntentPort;
   private _repoIndexer?: RepoIndexing;
   private _repoIntelStore?: RepoIntelStore;
   private _codeParser?: CodeParser;
@@ -211,6 +217,34 @@ export class Container {
     if (this.overrides.repoIntel) return this.overrides.repoIntel;
     this._repoIntel ??= new RepoIntelService(this.repoIntelDeps());
     return this._repoIntel;
+  }
+
+  /**
+   * PR intent (M3): derive + store + serve. Adapters are reached lazily per call
+   * (GitHub needs a token, git a clone), so building the service has no side effects.
+   * Tests inject a fake via `ContainerOverrides.intent`.
+   */
+  get intentService(): IntentPort {
+    if (this.overrides.intent) return this.overrides.intent;
+    this._intent ??= new IntentService({
+      store: new IntentRepository(this.db),
+      settings: this.settingsRepo,
+      llm: (id) => this.llm(id),
+      resolvers: {
+        github: {
+          getIssue: async (repo, n) => (await this.github()).getIssue(repo, n),
+          getContent: async (repo, ref, path) => (await this.github()).getContent(repo, ref, path),
+          getGist: async (id) => (await this.github()).getGist(id),
+        },
+        git: {
+          fetchPullHead: (repo, n) => this.git.fetchPullHead(repo, n),
+          readFileAt: (repo, ref, path) => this.git.readFileAt(repo, ref, path),
+        },
+        docFetcher: this.docFetcher,
+      },
+      countTokens: (text) => this.tokenizer.count(text),
+    });
+    return this._intent;
   }
 
   /**

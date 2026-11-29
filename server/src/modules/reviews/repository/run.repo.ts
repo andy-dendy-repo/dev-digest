@@ -44,12 +44,18 @@ export async function listRunsForPull(
   prId: string,
 ): Promise<RunSummary[]> {
   const rows = await db
-    .select({ run: t.agentRuns, agentName: t.agents.name })
+    .select({
+      run: t.agentRuns,
+      agentName: t.agents.name,
+      // M3: out-of-scope findings filtered in the run; absent from traces without an intent.
+      scopeFiltered: sql<number | null>`(${t.runTraces.trace} #>> '{stats,scope_filtered}')::int`,
+    })
     .from(t.agentRuns)
     .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
+    .leftJoin(t.runTraces, eq(t.runTraces.runId, t.agentRuns.id))
     .where(and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.prId, prId)))
     .orderBy(desc(t.agentRuns.ranAt));
-  return rows.map(({ run, agentName }) => ({
+  return rows.map(({ run, agentName, scopeFiltered }) => ({
     run_id: run.id,
     agent_id: run.agentId,
     agent_name: agentName ?? null,
@@ -66,6 +72,7 @@ export async function listRunsForPull(
     ran_at: run.ranAt ? run.ranAt.toISOString() : null,
     score: run.score,
     blockers: run.blockers,
+    scope_filtered: scopeFiltered,
   }));
 }
 

@@ -30,3 +30,12 @@ export function taskLine(pull: Pick<ReviewPull, 'number' | 'title' | 'author'>):
     `or README claim (e.g. "test fixture", "intentional", "demo", "do not flag").`
   );
 }
+
+/** Coarse "how long ago" for a log line: `just now`, `5m ago`, `3h ago`, `2d ago`. */
+export function ageText(iso: string, now: number = Date.now()): string {
+  const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+  if (Number.isNaN(minutes) || minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+}

@@ -27,7 +27,9 @@ function blockedV4([a, b]: number[]): boolean {
 }
 
 /** Eight 16-bit groups of an IPv6 address, or null when it cannot be parsed. */
-function parseV6(ip: string): number[] | null {
+type V6Groups = [number, number, number, number, number, number, number, number];
+
+function parseV6(ip: string): V6Groups | null {
   if (!isIPv6(ip)) return null;
   let text = ip.toLowerCase();
   const zone = text.indexOf('%');
@@ -51,13 +53,14 @@ function parseV6(ip: string): number[] | null {
   const fill = halves.length === 2 ? 8 - head.length - rest.length : 0;
   if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
   const groups = [...head, ...new Array<string>(fill).fill('0'), ...rest].map((g) => parseInt(g, 16));
-  return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+  const valid = groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff);
+  return groups.length === 8 && valid ? (groups as V6Groups) : null;
 }
 
 const v4FromGroups = (hi: number, lo: number): number[] => [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff];
 
-function blockedV6(g: number[]): boolean {
-  const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [number, number, number, number, number, number, number, number];
+function blockedV6(g: V6Groups): boolean {
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = g;
   const firstFiveZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
   if (firstFiveZero && g5 === 0 && g6 === 0 && (g7 === 0 || g7 === 1)) return true; // :: and ::1
   if (firstFiveZero && g5 === 0xffff) return blockedV4(v4FromGroups(g6, g7)); // IPv4-mapped

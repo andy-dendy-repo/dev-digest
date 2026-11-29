@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { waitForPrRuns } from './helpers/runs.js';
-import { buildApp } from '../src/app.js';
+import { buildTestApp as buildApp } from './helpers/app.js';
 import { loadConfig } from '../src/platform/config.js';
 import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import type { Review } from '@devdigest/shared';
+import type { IntentPort } from '../src/modules/intent/ports.js';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -357,6 +358,79 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     expect(sse.payload).toContain('Starting review');
     expect(sse.payload).toContain('Citation grounding');
     await app.close();
+  });
+
+  it('M3: GET /pulls/:id/runs exposes scope_filtered (from the trace stats); null when no intent was used', async () => {
+    const reviewIntent = { intent: 'Move the Stripe key', in_scope: ['config'], out_of_scope: ['naming'], confidence: 'high' as const };
+    const withScope: Review = {
+      ...REVIEW_FIXTURE,
+      findings: [
+        { ...REVIEW_FIXTURE.findings[0]!, scope: 'in' },
+        {
+          id: 'f-nit',
+          severity: 'SUGGESTION',
+          category: 'style',
+          title: 'Rename a variable',
+          file: 'src/config.ts',
+          start_line: 11,
+          end_line: 11,
+          rationale: 'Unrelated naming nit.',
+          confidence: 0.6,
+          kind: 'finding',
+          scope: 'out',
+        },
+      ],
+    };
+    const appWithIntent = (forReview: IntentPort['forReview']) =>
+      buildApp({
+        config: config(),
+        db: pg.handle.db,
+        overrides: {
+          embedder: new MockEmbedder(),
+          git: new MockGitClient({ diff: DIFF }),
+          llm: { openai: new MockLLMProvider('openai', { structured: withScope }) },
+          intent: {
+            forReview,
+            get: async () => ({ status: 'deriving', intent: null }),
+            rederive: async () => ({ status: 'deriving', intent: null }),
+          },
+        },
+      });
+    const runAgent = async (app: Awaited<ReturnType<typeof appWithIntent>>) => {
+      const { pr } = await setupRepoAndPr(pg.handle.db, workspaceId);
+      const agent = (
+        await app.inject({
+          method: 'POST',
+          url: '/agents',
+          payload: { name: `Scope ${repoSeq}`, provider: 'openai', model: 'gpt-4.1', system_prompt: 's' },
+        })
+      ).json();
+      await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agent.id } });
+      await waitForPrRuns(pg.handle.db, pr.id, { expected: 1 });
+      return pr;
+    };
+
+    // intent present → the out-of-scope nit is filtered and counted
+    const withIntent = await appWithIntent(async () => ({ intent: reviewIntent, origin: 'derived' }));
+    const pr1 = await runAgent(withIntent);
+    const runs1 = (await withIntent.inject({ method: 'GET', url: `/pulls/${pr1.id}/runs` })).json();
+    expect(runs1).toHaveLength(1);
+    expect(runs1[0].status).toBe('done');
+    expect(runs1[0].scope_filtered).toBe(1);
+    const reviews1 = (await withIntent.inject({ method: 'GET', url: `/pulls/${pr1.id}/reviews` })).json();
+    expect(reviews1[0].findings.map((f: { title: string }) => f.title)).toEqual(['Hardcoded Stripe secret key']);
+    expect(reviews1[0].findings[0].scope).toBe('in');
+    await withIntent.close();
+
+    // intent unavailable → review runs unfiltered, nothing counted
+    const noIntent = await appWithIntent(async () => ({ origin: 'unavailable', reason: 'classifier failed' }));
+    const pr2 = await runAgent(noIntent);
+    const runs2 = (await noIntent.inject({ method: 'GET', url: `/pulls/${pr2.id}/runs` })).json();
+    expect(runs2[0].status).toBe('done');
+    expect(runs2[0].scope_filtered ?? null).toBeNull();
+    const reviews2 = (await noIntent.inject({ method: 'GET', url: `/pulls/${pr2.id}/reviews` })).json();
+    expect(reviews2[0].findings).toHaveLength(2);
+    await noIntent.close();
   });
 
   it('run all enabled agents reviews with each enabled agent', async () => {

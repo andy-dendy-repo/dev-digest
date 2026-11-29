@@ -80,18 +80,18 @@ type IssueRef = Extract<Reference, { kind: 'issue' | 'pull' }>;
 type DocRef = Exclude<Reference, IssueRef | { kind: 'unresolvable' }>;
 
 /** What reading one reference produced: text, or a fixed reason it could not be read. */
-type Read = { text: string; truncated: boolean } | { reason: string };
+type Read = { ok: true; text: string; truncated: boolean } | { ok: false; reason: string };
 
 const isIssue = (r: Reference): r is IssueRef => r.kind === 'issue' || r.kind === 'pull';
 const isDoc = (r: Reference): r is DocRef => !isIssue(r) && r.kind !== 'unresolvable';
 
 /** Dedupes by canonical `ref`; `key` is OR-ed and a changed doc outranks a plain repo doc. */
-function dedupe(refs: Reference[]): Reference[] {
-  const byRef = new Map<string, Reference>();
+function dedupe<T extends Reference>(refs: T[]): T[] {
+  const byRef = new Map<string, T>();
   for (const r of refs) {
     const seen = byRef.get(r.ref);
     if (!seen) byRef.set(r.ref, r);
-    else byRef.set(r.ref, { ...(r.kind === 'changed_doc' ? r : seen), key: seen.key || r.key } as Reference);
+    else byRef.set(r.ref, { ...(r.kind === 'changed_doc' ? r : seen), key: seen.key || r.key });
   }
   return [...byRef.values()];
 }
@@ -152,7 +152,7 @@ export async function resolveReferences(
     ...(ctx.linkedRefs ?? []).map(linkedToIssue),
     ...unique.filter(isIssue).filter((r) => r.key),
     ...unique.filter(isIssue).filter((r) => !r.key),
-  ]) as IssueRef[];
+  ]);
   const takenIssues = issueRefs.slice(0, MAX_ISSUES);
   for (const skipped of issueRefs.slice(MAX_ISSUES)) {
     record(skipped.kind, 'issue', skipped.ref, { reason: REASON.issueLimit });
@@ -204,7 +204,7 @@ export async function resolveReferences(
   const reads = await Promise.all(takenDocs.map((d) => readDoc(d, ctx, deps, head)));
   takenDocs.forEach((d, i) => {
     const got = reads[i]!;
-    if ('reason' in got) return record(d.kind, 'doc', d.ref, got);
+    if (!got.ok) return record(d.kind, 'doc', d.ref, { reason: got.reason });
     const text = got.text.slice(0, DOC_CHARS);
     out.docs.push({ ref: d.ref, text });
     record(d.kind, 'doc', d.ref, {
@@ -258,24 +258,24 @@ async function readDoc(
   readAtHead: (path: string) => Promise<string | null | undefined>,
 ): Promise<Read> {
   const finish = (text: string, truncated = false, emptyReason: string = REASON.empty): Read =>
-    text.trim() === '' ? { reason: emptyReason } : { text, truncated };
+    text.trim() === '' ? { ok: false, reason: emptyReason } : { ok: true, text, truncated };
   switch (d.kind) {
     case 'repo_doc':
     case 'changed_doc': {
       const local = await readAtHead(d.path);
       if (typeof local === 'string') return finish(local);
-      if (local === null) return { reason: REASON.notAtHead };
+      if (local === null) return { ok: false, reason: REASON.notAtHead };
       try {
         return finish(await deps.github.getContent(ctx.repo, ctx.headSha, d.path));
       } catch (err) {
-        return { reason: githubFailure(err, REASON.notAtHead) };
+        return { ok: false, reason: githubFailure(err, REASON.notAtHead) };
       }
     }
     case 'github_doc':
       try {
         return finish(await deps.github.getContent({ owner: d.owner, name: d.repo }, d.gitRef, d.path));
       } catch (err) {
-        return { reason: githubFailure(err, REASON.fileUnavailable) };
+        return { ok: false, reason: githubFailure(err, REASON.fileUnavailable) };
       }
     case 'gist':
       try {
@@ -283,14 +283,14 @@ async function readDoc(
         const text = gist.files.map((f) => `# ${f.filename}\n${f.content}`).join('\n\n');
         return finish(gist.files.length ? text : '', gist.files.some((f) => f.truncated));
       } catch (err) {
-        return { reason: githubFailure(err, REASON.gistUnavailable) };
+        return { ok: false, reason: githubFailure(err, REASON.gistUnavailable) };
       }
     case 'web_doc':
       try {
         const res = await deps.docFetcher.fetchText(toFetchUrl(d.ref));
-        return res.ok ? finish(res.text, res.truncated) : { reason: FETCH_REASON[res.reason] ?? REASON.fetchFailed };
+        return res.ok ? finish(res.text, res.truncated) : { ok: false, reason: FETCH_REASON[res.reason] ?? REASON.fetchFailed };
       } catch {
-        return { reason: REASON.fetchFailed };
+        return { ok: false, reason: REASON.fetchFailed };
       }
   }
 }

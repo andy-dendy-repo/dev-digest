@@ -1,7 +1,7 @@
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'node:dns';
-import { isIP } from 'node:net';
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import { isIP, type LookupFunction } from 'node:net';
 import type { DocFetchFailure, DocFetchResult, DocFetcher } from '@devdigest/shared';
 import { isBlockedAddress as defaultIsBlocked } from './ip-policy.js';
 import { htmlToText } from './html-to-text.js';
@@ -22,8 +22,7 @@ const DEFAULT_PORTS = [80, 443];
 const HTML_TYPES = new Set(['text/html', 'application/xhtml+xml']);
 const PLAIN_TYPES = new Set(['text/plain', 'text/markdown', 'text/x-markdown']);
 
-type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
-export type DocLookup = (hostname: string, options: LookupOptions, callback: LookupCallback) => void;
+export type DocLookup = LookupFunction;
 
 export interface NodeDocFetcherOptions {
   /** dns.lookup-compatible resolver (tests inject one). */
@@ -49,7 +48,7 @@ export class NodeDocFetcher implements DocFetcher {
   private readonly timeoutMs: number;
 
   constructor(opts: NodeDocFetcherOptions = {}) {
-    this.lookup = opts.lookup ?? (dnsLookup as unknown as DocLookup);
+    this.lookup = opts.lookup ?? (dnsLookup);
     this.isBlocked = opts.isBlockedAddress ?? defaultIsBlocked;
     this.allowedPorts = opts.allowedPorts ?? DEFAULT_PORTS;
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;

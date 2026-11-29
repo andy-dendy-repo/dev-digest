@@ -15,6 +15,7 @@ import type { RunBus } from '../../platform/sse.js';
 import type { AgentsPort } from '../agents/ports.js';
 import type { SkillsPort } from '../skills/ports.js';
 import type { RepoIntel } from '../repo-intel/types.js';
+import type { IntentPort } from '../intent/ports.js';
 import type { NewAgentRun, PrFilePatch, ReviewPull, ReviewRepoRef } from './domain.js';
 
 /**
@@ -176,6 +177,8 @@ export interface ReviewRunExecutorDeps {
   repoIntel: () => RepoIntelReadPort;
   runBus: RunBus;
   skills: SkillsReadPort;
+  /** The PR's derived intent (M3); the executor only ever asks for the review's intent. */
+  intent: Pick<IntentPort, 'forReview'>;
   /** Token counter (cl100k) for the trace's per-section / per-skill tokens. */
   countTokens: (text: string) => number;
 }

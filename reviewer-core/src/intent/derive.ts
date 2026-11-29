@@ -29,7 +29,7 @@ export async function deriveIntent(input: DeriveIntentInput): Promise<DeriveInte
     schemaName: 'IntentClassification',
     messages: input.prompt.messages,
     ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-    ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}),
+    ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
   });
   const sent = new Set(input.sentIds);
   const d = res.data;

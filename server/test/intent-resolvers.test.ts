@@ -41,36 +41,32 @@ function build(world: World = {}) {
   const git = new MockGitClient({ filesAt: world.filesAtHead ?? {} });
   const fetchPullHead = vi.spyOn(git, 'fetchPullHead');
   const github = {
-    getIssue: vi.fn(async (repo: RepoRef, n: number): Promise<IssueMeta> => {
+    getIssue: vi.fn<GitHubClient['getIssue']>(async (repo, n): Promise<IssueMeta> => {
       const hit = world.issues?.[`${repo.owner}/${repo.name}#${n}`];
       if (!hit) throw new ExternalServiceError(`${SECRET} issue ${n} 404`);
       if (hit instanceof Error) throw hit;
       return hit;
     }),
-    getContent: vi.fn(async (repo: RepoRef, _ref: string, path: string): Promise<string> => {
+    getContent: vi.fn<GitHubClient['getContent']>(async (repo, _ref, path) => {
       const hit = world.contents?.[`${repo.owner}/${repo.name}:${path}`];
       if (hit === undefined) throw new ExternalServiceError(`${SECRET} ${path} 404`);
       return hit;
     }),
-    getGist: vi.fn(async (id: string) => {
+    getGist: vi.fn<GitHubClient['getGist']>(async (id) => {
       const hit = world.gists?.[id];
       if (!hit) throw new ExternalServiceError(`${SECRET} gist ${id}`);
       if (hit instanceof Error) throw hit;
       return hit;
     }),
-  } as unknown as Pick<GitHubClient, 'getIssue' | 'getContent' | 'getGist'> & {
-    getIssue: ReturnType<typeof vi.fn>;
-    getContent: ReturnType<typeof vi.fn>;
-    getGist: ReturnType<typeof vi.fn>;
-  };
+  } satisfies Pick<GitHubClient, 'getIssue' | 'getContent' | 'getGist'>;
   const docFetcher = {
-    fetchText: vi.fn(async (url: string): Promise<DocFetchResult> => {
+    fetchText: vi.fn<DocFetcher['fetchText']>(async (url) => {
       const hit = world.web?.[url];
       if (!hit) return fail('network_error');
       if (hit instanceof Error) throw hit;
       return hit;
     }),
-  } as unknown as DocFetcher & { fetchText: ReturnType<typeof vi.fn> };
+  } satisfies DocFetcher;
   return { git, github, docFetcher, fetchPullHead };
 }
 
