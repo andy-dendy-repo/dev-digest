@@ -58,6 +58,63 @@ describe('SimpleGitClient.clonePathFor', () => {
   });
 });
 
+/**
+ * M3 Step 3 — readFileAt(repo, ref, path): reads the COMMITTED blob at a sha
+ * (git cat-file), never the working tree; rejects hostile refs/paths; 1 MB cap.
+ */
+describe('SimpleGitClient.readFileAt', () => {
+  const REPO_REF = { owner: 'acme', name: 'readat' };
+  let sha: string;
+  let client: SimpleGitClient;
+
+  beforeAll(async () => {
+    const dir = join(work, 'readat-clones', 'acme', 'readat');
+    await mkdir(dir, { recursive: true });
+    run(dir, 'init', '-q', '-b', 'main');
+    run(dir, 'config', 'user.email', 't@example.com');
+    run(dir, 'config', 'user.name', 't');
+    await mkdir(join(dir, 'specs'));
+    await writeFile(join(dir, 'specs', 'a.md'), 'committed\n');
+    await writeFile(join(dir, 'big.txt'), 'x'.repeat(1024 * 1024 + 1));
+    await writeFile(join(dir, '-x'), 'dash\n');
+    run(dir, 'add', '.');
+    run(dir, 'commit', '-q', '-m', 'c1');
+    sha = run(dir, 'rev-parse', 'HEAD');
+    // Dirty the working tree AFTER the commit.
+    await writeFile(join(dir, 'specs', 'a.md'), 'WORKING TREE EDIT\n');
+    client = new SimpleGitClient(join(work, 'readat-clones'));
+  });
+
+  it('returns the committed content, not the working tree', async () => {
+    await expect(client.readFileAt(REPO_REF, sha, 'specs/a.md')).resolves.toBe('committed\n');
+    await expect(client.readFileAt(REPO_REF, sha.slice(0, 7), 'specs/a.md')).resolves.toBe('committed\n');
+  });
+
+  it('returns null for a path that does not exist at that commit', async () => {
+    await expect(client.readFileAt(REPO_REF, sha, 'specs/missing.md')).resolves.toBeNull();
+  });
+
+  it.each([
+    ['parent traversal', '../x'],
+    ['absolute path', '/etc/passwd'],
+    ['leading dash', '-x'],
+    ['NUL byte', 'specs/a.md\0evil'],
+  ])('throws for an unsafe path: %s', async (_label, path) => {
+    await expect(client.readFileAt(REPO_REF, sha, path)).rejects.toThrow();
+  });
+
+  it.each([
+    ['option-like ref', '--output=x'],
+    ['branch name (not a sha)', 'main'],
+  ])('throws for a ref that is not a hex sha: %s', async (_label, ref) => {
+    await expect(client.readFileAt(REPO_REF, ref, 'specs/a.md')).rejects.toThrow();
+  });
+
+  it('throws for a blob above 1 MB', async () => {
+    await expect(client.readFileAt(REPO_REF, sha, 'big.txt')).rejects.toThrow();
+  });
+});
+
 describe('SimpleGitClient.clone', () => {
   it('clones with a token configured, without writing the token into .git/config', async () => {
     const token = 'ghp_TESTTOKENSHOULDNEVERPERSIST';

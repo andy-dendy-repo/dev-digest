@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, index, check } from 'drizzle-orm/pg-core';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { pullRequests } from './pulls';
@@ -53,23 +53,49 @@ export const findings = pgTable(
     confidence: doublePrecision('confidence').notNull(),
     kind: text('kind').notNull().default('finding'),
     trifectaComponents: jsonb('trifecta_components').$type<string[]>(),
+    // M3: 'in' | 'out' of the PR's derived intent; null when no intent was used.
+    scope: text('scope'),
     acceptedAt: timestamp('accepted_at', { withTimezone: true }),
     dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
   },
   (t) => ({
     // FK lookup: findings of a review (PR list briefs, review detail, cascade delete).
     reviewIdx: index('findings_review_idx').on(t.reviewId),
+    scopeCheck: check('findings_scope_check', sql`${t.scope} IN ('in', 'out')`),
   }),
 );
 
-export const prIntent = pgTable('pr_intent', {
-  prId: uuid('pr_id')
-    .primaryKey()
-    .references(() => pullRequests.id, { onDelete: 'cascade' }),
-  intent: text('intent').notNull(),
-  inScope: jsonb('in_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
-  outOfScope: jsonb('out_of_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
-});
+export const prIntent = pgTable(
+  'pr_intent',
+  {
+    prId: uuid('pr_id')
+      .primaryKey()
+      .references(() => pullRequests.id, { onDelete: 'cascade' }),
+    intent: text('intent').notNull(),
+    inScope: jsonb('in_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    outOfScope: jsonb('out_of_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    // M3 provenance. status 'ready' rows carry a derived intent; 'failed' rows keep a short safe error.
+    confidence: text('confidence'),
+    sources: jsonb('sources').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    missingContext: jsonb('missing_context').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    notes: text('notes'),
+    headSha: text('head_sha').notNull(),
+    provider: text('provider'),
+    model: text('model'),
+    tokensIn: integer('tokens_in'),
+    tokensOut: integer('tokens_out'),
+    costUsd: doublePrecision('cost_usd'),
+    status: text('status').notNull().default('ready'),
+    error: text('error'),
+    derivedAt: timestamp('derived_at', { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => ({
+    confidenceCheck: check('pr_intent_confidence_check', sql`${t.confidence} IN ('high', 'medium', 'low')`),
+    statusCheck: check('pr_intent_status_check', sql`${t.status} IN ('ready', 'failed')`),
+    sourcesCheck: check('pr_intent_sources_check', sql`jsonb_typeof(${t.sources}) = 'array'`),
+    missingCheck: check('pr_intent_missing_context_check', sql`jsonb_typeof(${t.missingContext}) = 'array'`),
+  }),
+);
 
 export const prBrief = pgTable('pr_brief', {
   prId: uuid('pr_id')

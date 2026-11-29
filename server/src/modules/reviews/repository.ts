@@ -1,5 +1,5 @@
 import type { DbOrTx } from '../../db/client.js';
-import type { ActiveRun, Finding, FindingRecord, Intent, ReviewRecord, RunSummary, RunTrace } from '@devdigest/shared';
+import type { ActiveRun, Finding, FindingRecord, ReviewRecord, RunSummary, RunTrace } from '@devdigest/shared';
 import type { FindingRow } from '../../db/rows.js';
 import type { NewAgentRun, PrFilePatch, ReviewPull, ReviewRepoRef } from './domain.js';
 import type {
@@ -139,16 +139,6 @@ export class ReviewRepository implements ReviewWritePort, ReviewsPort, RunsPort,
   async setFindingDismissed(findingId: string, at: Date | null): Promise<FindingRecord | undefined> {
     const row = await reviewRepo.setFindingDismissed(this.db, findingId, at);
     return row ? toFindingRecord(row) : undefined;
-  }
-
-  // ---- intent -------------------------------------------------------------
-
-  upsertIntent(prId: string, intent: Intent): Promise<void> {
-    return pullRepo.upsertIntent(this.db, prId, intent);
-  }
-
-  getIntent(prId: string): Promise<Intent | undefined> {
-    return pullRepo.getIntent(this.db, prId);
   }
 
   // ---- observability: agent_runs + run_traces ----------------------------

@@ -218,6 +218,42 @@ describe('PullsService.getDetail', () => {
     expect(pulls.replaced.map((r) => r.prId)).toEqual(['pr-5']);
   });
 
+  it('stores linked_refs from GraphQL closing issues on import', async () => {
+    const refs = [{ owner: 'acme', repo: 'api', number: 3 }];
+    class GhWithClosing extends MockGitHubClient {
+      async getClosingIssues() {
+        return refs;
+      }
+    }
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 5 }));
+    const { service } = makeService({ pulls, github: new GhWithClosing() });
+
+    const detail = await service.getDetail('ws', 'pr-5');
+
+    expect(pulls.replaced[0]!.detail.linked_refs).toEqual(refs);
+    expect(detail.linked_refs).toEqual(refs);
+  });
+
+  it('survives a GraphQL failure: detail is still stored, linked_refs is [], a warning is logged', async () => {
+    class GhClosingFails extends MockGitHubClient {
+      async getClosingIssues(): Promise<never> {
+        throw new Error('GraphQL: resource not accessible');
+      }
+    }
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 5 }));
+    const { service, warnings } = makeService({ pulls, github: new GhClosingFails() });
+
+    const detail = await service.getDetail('ws', 'pr-5');
+
+    expect(pulls.replaced.map((r) => r.prId)).toEqual(['pr-5']);
+    expect(pulls.replaced[0]!.detail.linked_refs).toEqual([]);
+    expect(detail.linked_refs).toEqual([]);
+    // The failure must not push us onto the "GitHub unavailable" fallback path.
+    expect(warnings.join(' ')).not.toContain('GitHub PR detail refresh skipped');
+  });
+
   it('falls back to the stored snapshot (GitHub merge state kept) when GitHub is unavailable', async () => {
     const pulls = new FakePulls();
     pulls.rows.push(pullRecord({ number: 5, status: 'merged', body: 'b' }));

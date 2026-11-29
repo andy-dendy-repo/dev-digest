@@ -18,6 +18,8 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  LinkedRef,
+  GistContent,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -37,6 +39,7 @@ import type {
   EnqueuedJob,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from '../modules/reviews/diff.js';
+import { ExternalServiceError } from '../platform/errors.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -129,6 +132,12 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** Returned by getClosingIssues. */
+  closingIssues?: LinkedRef[];
+  /** File text by path, returned by getContent (missing → ExternalServiceError). */
+  contents?: Record<string, string>;
+  /** Gists by id, returned by getGist (missing → ExternalServiceError). */
+  gists?: Record<string, GistContent>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -238,6 +247,22 @@ export class MockGitHubClient implements GitHubClient {
     return { number: n, title: `Issue #${n}`, body: 'mock issue', state: 'open' };
   }
 
+  async getClosingIssues(_repo: RepoRef, _n: number): Promise<LinkedRef[]> {
+    return this.opts.closingIssues ?? [];
+  }
+
+  async getContent(_owner: string, _repo: string, _ref: string, path: string): Promise<string> {
+    const text = this.opts.contents?.[path];
+    if (text === undefined) throw new ExternalServiceError(`${path} not found`);
+    return text;
+  }
+
+  async getGist(id: string): Promise<GistContent> {
+    const gist = this.opts.gists?.[id];
+    if (!gist) throw new ExternalServiceError(`gist ${id} not found`);
+    return gist;
+  }
+
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
   }
@@ -253,11 +278,14 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** Committed file contents by path, returned by `readFileAt` (any ref). Missing path → null. */
+  filesAt?: Record<string, string>;
 }
 
 export class MockGitClient implements GitClient {
   public cloned: { repo: RepoRef; url: string }[] = [];
   public syncs: { repo: RepoRef; branch: string }[] = [];
+  public readAtCalls: { repo: RepoRef; ref: string; path: string }[] = [];
   private syncedHead?: string;
 
   constructor(private opts: MockGitOptions = {}) {}
@@ -296,6 +324,10 @@ export class MockGitClient implements GitClient {
   }
   async readFile(_repo: RepoRef, path: string): Promise<string> {
     return this.opts.files?.[path] ?? '';
+  }
+  async readFileAt(repo: RepoRef, ref: string, path: string): Promise<string | null> {
+    this.readAtCalls.push({ repo, ref, path });
+    return this.opts.filesAt?.[path] ?? null;
   }
 }
 

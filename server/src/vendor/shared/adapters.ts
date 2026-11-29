@@ -3,6 +3,7 @@ import type {
   PrMeta,
   PrDetail,
   IssueMeta,
+  LinkedRef,
   PrReviewComment,
 } from './contracts/platform.js';
 
@@ -140,6 +141,15 @@ export interface CommitFilesPayload {
   files: CommitFile[];
 }
 
+export interface GistFile {
+  filename: string;
+  content: string;
+  truncated: boolean;
+}
+export interface GistContent {
+  files: GistFile[];
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -162,6 +172,12 @@ export interface GitHubClient {
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
+  /** Issues/PRs GitHub reports as closed by PR `n` (GraphQL `closingIssuesReferences`). */
+  getClosingIssues(repo: RepoRef, n: number): Promise<LinkedRef[]>;
+  /** Raw text of `path` at `ref` in `owner/repo`. Rejects files above 1 MB. */
+  getContent(owner: string, repo: string, ref: string, path: string): Promise<string>;
+  /** A gist's files (content may be truncated by GitHub; see `truncated`). */
+  getGist(id: string): Promise<GistContent>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
 }
@@ -224,6 +240,12 @@ export interface GitClient {
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
+  /**
+   * Read a file as committed at `ref` (a 7–40 char hex sha), never the working
+   * tree. `null` when the path doesn't exist at that commit. Throws on an unsafe
+   * ref/path or a blob above 1 MB.
+   */
+  readFileAt(repo: RepoRef, ref: string, path: string): Promise<string | null>;
   clonePathFor(repo: RepoRef): string;
 }
 

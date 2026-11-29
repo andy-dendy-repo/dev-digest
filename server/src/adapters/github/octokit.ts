@@ -11,11 +11,16 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  LinkedRef,
+  GistContent,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { translateGitHubError } from './errors.js';
+import { ExternalServiceError } from '../../platform/errors.js';
+import { closingIssueNumbers } from './linked-issues.js';
 
 const TIMEOUT = 30_000;
+const CONTENT_MAX_BYTES = 1024 * 1024;
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -30,8 +35,12 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
 
-  constructor(token: string) {
-    this.octokit = new Octokit({ auth: token });
+  /** `opts.fetch` lets tests stub the transport; production uses the global fetch. */
+  constructor(token: string, opts: { fetch?: typeof fetch } = {}) {
+    this.octokit = new Octokit({
+      auth: token,
+      ...(opts.fetch ? { request: { fetch: opts.fetch } } : {}),
+    });
   }
 
   /** Retry transient failures, then translate whatever is left (see errors.ts). */
@@ -129,12 +138,12 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
 
-  /** linked issue via regex on PR body (#123 / closes #123). */
+  /** Linked issue: the first issue the PR body closes (closing keyword + #N / owner/repo#N / URL). */
   private async resolveLinkedIssue(repo: RepoRef, body: string): Promise<IssueMeta | undefined> {
-    const m = body.match(/(?:closes|fixes|resolves)?\s*#(\d+)/i);
-    if (!m?.[1]) return undefined;
+    const [n] = closingIssueNumbers(body, repo);
+    if (n === undefined) return undefined;
     try {
-      return await this.getIssue(repo, Number(m[1]));
+      return await this.getIssue(repo, n);
     } catch {
       return undefined;
     }
@@ -367,6 +376,73 @@ export class OctokitGitHubClient implements GitHubClient {
       body: res.data.body,
       state: res.data.state,
     };
+  }
+
+  async getClosingIssues(repo: RepoRef, n: number): Promise<LinkedRef[]> {
+    interface ClosingResponse {
+      repository?: {
+        pullRequest?: {
+          closingIssuesReferences?: {
+            nodes?: ({ number: number; repository: { name: string; owner: { login: string } } } | null)[];
+          };
+        };
+      };
+    }
+    const res = await this.call(() =>
+      withTimeout(
+        this.octokit.graphql<ClosingResponse>(
+          `query($owner: String!, $name: String!, $number: Int!) {
+            repository(owner: $owner, name: $name) {
+              pullRequest(number: $number) {
+                closingIssuesReferences(first: 10) {
+                  nodes { number repository { name owner { login } } }
+                }
+              }
+            }
+          }`,
+          { owner: repo.owner, name: repo.name, number: n },
+        ),
+        TIMEOUT,
+      ),
+    );
+    const nodes = res.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
+    return nodes.flatMap((node) =>
+      node ? [{ owner: node.repository.owner.login, repo: node.repository.name, number: node.number }] : [],
+    );
+  }
+
+  async getContent(owner: string, repo: string, ref: string, path: string): Promise<string> {
+    const res = await this.call(() =>
+      withTimeout(
+        // `{+path}` keeps the slashes of a nested path (rest.repos.getContent escapes them).
+        this.octokit.request('GET /repos/{owner}/{repo}/contents/{+path}', {
+          owner,
+          repo,
+          path,
+          ref,
+          headers: { accept: 'application/vnd.github.raw+json' },
+        }),
+        TIMEOUT,
+      ),
+    );
+    const data: unknown = res.data;
+    if (typeof data !== 'string') {
+      throw new ExternalServiceError(`${path} is not a file`);
+    }
+    if (Buffer.byteLength(data, 'utf8') > CONTENT_MAX_BYTES) {
+      throw new ExternalServiceError(`${path} is larger than 1 MB`);
+    }
+    return data;
+  }
+
+  async getGist(id: string): Promise<GistContent> {
+    const res = await this.call(() =>
+      withTimeout(this.octokit.rest.gists.get({ gist_id: id }), TIMEOUT),
+    );
+    const files = Object.values(res.data.files ?? {}).flatMap((f) =>
+      f ? [{ filename: f.filename ?? '', content: f.content ?? '', truncated: Boolean(f.truncated) }] : [],
+    );
+    return { files };
   }
 
   async currentLogin(): Promise<string> {

@@ -17,6 +17,12 @@ import {
   Repo,
   PrDetail,
   PrMeta,
+  PrIntentRecord,
+  PrIntentResponse,
+  IntentSource,
+  MissingContext,
+  IntentClassification,
+  LinkedRef,
 } from '@devdigest/shared';
 
 /**
@@ -248,5 +254,100 @@ describe('platform DTOs', () => {
     expect(() =>
       PrMeta.parse({ ...pr, latest_findings: [{ ...brief, severity: 'INFO' }] }),
     ).toThrow();
+  });
+});
+
+/** M3 Step 1 — intent-layer contracts (specs/M3-intent-layer.md, "Contracts"). */
+describe('M3 intent-layer contracts', () => {
+  const finding = {
+    id: 'f1',
+    severity: 'CRITICAL',
+    category: 'security',
+    title: 't',
+    file: 'a.ts',
+    start_line: 1,
+    end_line: 1,
+    rationale: 'r',
+    confidence: 0.9,
+  };
+  const source = { id: 's1', kind: 'issue', ref: 'acme/api#3', status: 'used', chars: 120 };
+  const record = {
+    intent: 'Add rate-limit overrides',
+    in_scope: ['overrides'],
+    out_of_scope: ['auth'],
+    pr_id: 'pr-1',
+    confidence: 'high',
+    sources: [source],
+    missing_context: [{ ref: 'https://example.com/doc', reason: 'requires auth' }],
+    notes: 'plan wins over description',
+    head_sha: 'abc1234',
+    provider: 'openrouter',
+    model: 'deepseek/deepseek-v4-flash',
+    tokens_in: 1000,
+    tokens_out: 100,
+    cost_usd: 0.001,
+    derived_at: '2026-11-29T10:00:00.000Z',
+  };
+
+  it('Finding.scope is nullish: absent parses, "in"/"out" are kept, other values rejected', () => {
+    expect(Finding.parse(finding).scope).toBeUndefined();
+    expect(Finding.parse({ ...finding, scope: 'out' }).scope).toBe('out');
+    expect(Finding.parse({ ...finding, scope: 'in' }).scope).toBe('in');
+    expect(Finding.parse({ ...finding, scope: null }).scope).toBeNull();
+    expect(() => Finding.parse({ ...finding, scope: 'maybe' })).toThrow();
+  });
+
+  it('IntentSource: round-trips; rejects an unknown status or kind', () => {
+    expect(IntentSource.parse({ ...source, title: 'T', reason: 'limit: max 3 issues' })).toMatchObject(source);
+    for (const kind of ['title', 'description', 'files', 'issue', 'pull', 'repo_doc', 'changed_doc', 'github_doc', 'gist', 'web_doc']) {
+      expect(() => IntentSource.parse({ ...source, kind })).not.toThrow();
+    }
+    expect(() => IntentSource.parse({ ...source, status: 'read' })).toThrow();
+    expect(() => IntentSource.parse({ ...source, kind: 'pdf' })).toThrow();
+  });
+
+  it('MissingContext requires ref and reason', () => {
+    expect(MissingContext.parse({ ref: 'x', reason: 'not found at PR head' })).toEqual({
+      ref: 'x',
+      reason: 'not found at PR head',
+    });
+    expect(() => MissingContext.parse({ ref: 'x' })).toThrow();
+  });
+
+  it('IntentClassification: confidence and notes optional; confidence limited to high|medium|low', () => {
+    const base = { intent: 'i', in_scope: ['a'], out_of_scope: [], sources_used: ['s1'] };
+    expect(IntentClassification.parse(base).sources_used).toEqual(['s1']);
+    expect(IntentClassification.parse({ ...base, confidence: 'low', notes: 'n' }).confidence).toBe('low');
+    expect(() => IntentClassification.parse({ ...base, confidence: 'certain' })).toThrow();
+  });
+
+  it('PrIntentRecord round-trips; cost_usd nullable; keeps field name `intent`', () => {
+    expect(PrIntentRecord.parse(record)).toEqual(record);
+    expect(PrIntentRecord.parse({ ...record, cost_usd: null }).cost_usd).toBeNull();
+    expect(() => PrIntentRecord.parse({ ...record, confidence: 'certain' })).toThrow();
+    const { sources: _s, ...noSources } = record;
+    expect(() => PrIntentRecord.parse(noSources)).toThrow();
+  });
+
+  it('PrIntentResponse: every status; intent null while deriving; unknown status rejected', () => {
+    for (const status of ['none', 'deriving', 'ready', 'stale', 'failed']) {
+      expect(() => PrIntentResponse.parse({ status, intent: null })).not.toThrow();
+    }
+    expect(PrIntentResponse.parse({ status: 'ready', intent: record }).intent).toEqual(record);
+    expect(PrIntentResponse.parse({ status: 'failed', intent: null, error: 'boom' }).error).toBe('boom');
+    expect(() => PrIntentResponse.parse({ status: 'pending', intent: null })).toThrow();
+  });
+
+  it('LinkedRef + PrDetail.linked_refs (nullish) and RunStats.scope_filtered', () => {
+    expect(LinkedRef.parse({ owner: 'acme', repo: 'api', number: 3 })).toEqual({ owner: 'acme', repo: 'api', number: 3 });
+    expect(() => LinkedRef.parse({ owner: 'acme', repo: 'api', number: '3' })).toThrow();
+    const pr = {
+      number: 1, title: 't', author: 'a', branch: 'b', base: 'main', head_sha: 's',
+      additions: 0, deletions: 0, files_count: 0, status: 'open', files: [], commits: [],
+    };
+    expect(PrDetail.parse(pr).linked_refs).toBeUndefined();
+    expect(PrDetail.parse({ ...pr, linked_refs: [{ owner: 'acme', repo: 'api', number: 3 }] }).linked_refs).toHaveLength(1);
+    const stats = { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' };
+    expect(RunStats.parse({ ...stats, scope_filtered: 2 }).scope_filtered).toBe(2);
   });
 });

@@ -1,5 +1,5 @@
 import { simpleGit, type SimpleGit } from 'simple-git';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve, sep, posix } from 'node:path';
 import { mkdir, readFile, access, rm, realpath } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type {
@@ -18,6 +18,22 @@ import { parseUnifiedDiff } from '../../modules/reviews/diff.js';
  * when it isn't, the indexer falls back to a full reindex.
  */
 const RESYNC_FETCH_DEPTH = 50;
+
+/** Largest blob `readFileAt` will return. */
+const READ_AT_MAX_BYTES = 1024 * 1024;
+const HEX_REF = /^[0-9a-f]{7,40}$/;
+const MISSING_OBJECT = /not a valid object name|does not exist|exists on disk, but not in/i;
+
+/** Normalise a repo-relative path for `git cat-file`; throws on anything that could escape or be read as an option. */
+function safeRepoPath(path: string): string {
+  if (path.includes('\0')) throw new Error('Invalid path: NUL byte');
+  if (path.startsWith('/') || path.startsWith('-')) throw new Error(`Invalid path: ${path}`);
+  const normalised = posix.normalize(path);
+  if (normalised === '.' || normalised.startsWith('..') || normalised.startsWith('/') || normalised.startsWith('-')) {
+    throw new Error(`Invalid path: ${path}`);
+  }
+  return normalised;
+}
 
 /** Only origin whose clones/fetches ever receive the GitHub token. */
 const GITHUB_ORIGIN = 'https://github.com/';
@@ -273,6 +289,24 @@ export class SimpleGitClient implements GitClient {
       throw new Error(`Path escapes the repository checkout: ${path}`);
     }
     return readFile(target, 'utf8');
+  }
+
+  async readFileAt(repo: RepoRef, ref: string, path: string): Promise<string | null> {
+    if (!HEX_REF.test(ref)) throw new Error('Invalid ref: expected a 7-40 char hex sha');
+    const safe = safeRepoPath(path);
+    const object = `${ref}:${safe}`;
+    const git = this.git(repo);
+    let size: number;
+    try {
+      size = Number((await git.raw(['cat-file', '-s', object])).trim());
+    } catch (err) {
+      if (MISSING_OBJECT.test(err instanceof Error ? err.message : String(err))) return null;
+      throw err;
+    }
+    if (!Number.isFinite(size) || size > READ_AT_MAX_BYTES) {
+      throw new Error(`File too large to read at ${ref.slice(0, 7)} (limit ${READ_AT_MAX_BYTES} bytes)`);
+    }
+    return git.raw(['cat-file', 'blob', object]);
   }
 }
 

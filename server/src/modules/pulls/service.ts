@@ -102,8 +102,14 @@ export class PullsService {
     try {
       const gh = await this.deps.github();
       const detail = await gh.getPullRequest(repo, pull.number);
-      await this.deps.pulls.replaceDetail(pull.id, detail);
-      return { ...detail, id: pull.id };
+      // Best-effort: a GraphQL failure (token scope, rate limit) must not fail the import.
+      const linked_refs = await gh.getClosingIssues(repo, pull.number).catch((err: unknown) => {
+        this.deps.log.warn({ err }, 'closing-issues lookup failed; storing no linked refs');
+        return [];
+      });
+      const full = { ...detail, linked_refs };
+      await this.deps.pulls.replaceDetail(pull.id, full);
+      return { ...full, id: pull.id };
     } catch (err) {
       this.deps.log.warn(
         { err },
