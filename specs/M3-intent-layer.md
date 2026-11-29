@@ -5,7 +5,7 @@
 ## Goal
 Before a review, DevDigest works out *why* a PR exists: a separate call to a cheap model turns the
 PR's title, description, linked ticket and linked plan/spec into
-`Intent { summary, in_scope[], out_of_scope[] }`. The intent is shown on the PR page before the
+`Intent { intent, in_scope[], out_of_scope[] }`. The intent is shown on the PR page before the
 review results so the user can check it, and it is injected into every reviewer's prompt. Comments
 outside the PR's scope are filtered out; a serious problem outside the scope still leaves one signal.
 
@@ -47,11 +47,11 @@ outside the PR's scope are filtered out; a serious problem outside the scope sti
   3. **Classification.** One structured call to the model configured for the `review_intent`
      feature (Settings → Models). The default changes from `openai/gpt-4.1` to the flash-class
      `openrouter/deepseek/deepseek-v4-flash`. The model choice is separate from the reviewer agent's model.
-     - Output: `{summary, in_scope[≤8], out_of_scope[≤8], sources_used[], notes?}`.
+     - Output: `{intent, in_scope[≤8], out_of_scope[≤8], sources_used[], notes?}`.
      - `sources_used` is filtered to ids that were actually sent.
      - If a linked plan and the description disagree, the plan wins and the conflict goes into `notes`.
      - With an empty description, the model works from the title, file names and hunk headers,
-       and phrases the summary as a hypothesis.
+       and phrases the intent as a hypothesis.
   4. **Confidence is set by code.** The model can only lower it:
      - `high`: a linked ticket or plan was read;
      - `medium`: a meaningful description (≥80 chars after stripping PR-template boilerplate, comments and checkboxes);
@@ -78,7 +78,7 @@ outside the PR's scope are filtered out; a serious problem outside the scope sti
   8. **UI.**
      - `IntentCard` is the first card on the PR page (Overview tab, before review results), with a compact
        strip on top of the findings tab. It shows:
-       - summary, In scope / Out of scope, confidence badge;
+       - intent text, In scope / Out of scope, confidence badge;
        - every source / reference with its status (read / truncated / unavailable: reason), linking to the original;
        - a **Missing context** block, model + time, and **Re-derive**.
      - States: deriving (skeleton), stale banner, failed (hint: configure the OpenRouter key), empty-description note.
@@ -105,7 +105,7 @@ outside the PR's scope are filtered out; a serious problem outside the scope sti
 
 | Schema / route | Field | Meaning |
 |---|---|---|
-| `Intent` | `summary, in_scope[], out_of_scope[]` | Classifier output shape (`intent` renamed to `summary`). |
+| `Intent` | `intent, in_scope[], out_of_scope[]` | Classifier output shape (existing contract, field names unchanged). |
 | `IntentSource` | `id, kind, ref, title?, status: used\|truncated\|unavailable, chars, reason?` | One resolved or attempted source. |
 | `MissingContext` | `ref, reason` | Reference that could not be read. |
 | `IntentConfidence` | `high · medium · low` | Set by code. |
@@ -118,7 +118,7 @@ outside the PR's scope are filtered out; a serious problem outside the scope sti
 | `FEATURE_MODELS.review_intent` | default `openrouter / deepseek/deepseek-v4-flash` | Label "PR Intent classifier (cheap model)". |
 
 DB (one new migration; existing migrations untouched):
-- `pr_intent`: rename `intent → summary`; add `confidence`, `sources jsonb`, `missing_context jsonb`,
+- `pr_intent`: keep existing columns (`intent`, `in_scope`, `out_of_scope`); add `confidence`, `sources jsonb`, `missing_context jsonb`,
   `notes`, `head_sha`, `provider`, `model`, `tokens_in`, `tokens_out`, `cost_usd`, `status (ready|failed)`, `error`, `derived_at`;
 - `pull_requests`: add `linked_refs jsonb default '[]'`;
 - `findings`: add `scope text` (nullable).
@@ -132,7 +132,7 @@ Each has a mock in `server/src/adapters/mocks.ts`.
 
 ## Acceptance criteria
 P1:
-- [ ] Opening a PR page shows an intent card (summary, in scope, out of scope) before any review result.
+- [ ] Opening a PR page shows an intent card (intent, in scope, out of scope) before any review result.
 - [ ] A plan/spec linked in the PR description (repo path, blob URL, or public URL) is fetched and listed as a source of the intent.
 - [ ] The review prompt contains a fenced `## PR intent` section; out-of-scope minor comments are filtered, a CRITICAL out-of-scope problem remains as one finding.
 - [ ] The classifier model is chosen in Settings → Models separately from the agent's review model; default is a flash-class OpenRouter model.
@@ -171,7 +171,8 @@ P3:
   - the filtered count is exposed as `RunSummary.scope_filtered`;
   - linked issues are stored as `PrDetail.linked_refs: LinkedRef[]`;
   - `none` is only the client's initial state, because `GET` always starts a derivation;
-  - `Intent` is also embedded in `PrBrief`, so the `summary` rename applies there too.
+  - `Intent` keeps its existing field names (`intent`, not `summary`). There is no column rename,
+    so the migration only adds columns; `PrBrief.intent` is unaffected.
 - **No new npm dependencies.** `server/package.json` is `skip-worktree` locally and must not be
   committed (server/AGENTS.md), so `DocFetcher` and the HTML→text step use Node built-ins only.
 - Research (researcher, 2026-11-29):

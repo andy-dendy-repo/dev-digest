@@ -3,7 +3,7 @@
 Spec: [M3-intent-layer.md](M3-intent-layer.md) · Affected modules: server, reviewer-core, client, e2e (docs via doc-writer)
 
 ## Context
-Before a review, a cheap model turns the PR's stated purpose (title, description, linked issues, linked plans/specs, file names + hunk headers) into `Intent{summary,in_scope,out_of_scope}`. The intent is shown on the PR page and fenced into every reviewer prompt. Out-of-scope minor findings are filtered; a serious out-of-scope problem stays as exactly one finding.
+Before a review, a cheap model turns the PR's stated purpose (title, description, linked issues, linked plans/specs, file names + hunk headers) into `Intent{intent,in_scope,out_of_scope}`. The intent is shown on the PR page and fenced into every reviewer prompt. Out-of-scope minor findings are filtered; a serious out-of-scope problem stays as exactly one finding.
 
 What already exists but is unused (all checked):
 - Table `pr_intent` at `server/src/db/schema/reviews.ts:65-72`. It has `intent` NOT NULL plus `in_scope`/`out_of_scope` jsonb.
@@ -50,7 +50,7 @@ Seams we reuse:
 - Seed: PR #482 at `server/src/db/seed.ts:105-187`. It seeds no runs. The flows that read it are `e2e/specs/02,04,09`.
 
 ## Decisions
-- **Module `server/src/modules/intent/`** owns `pr_intent`, routes, the service, resolvers, budget and confidence. The unused `upsertIntent`/`getIntent` in reviews are deleted, because the column rename breaks them. Rejected: extending the reviews repository (wrong owner).
+- **Module `server/src/modules/intent/`** owns `pr_intent`, routes, the service, resolvers, budget and confidence. The unused `upsertIntent`/`getIntent` in reviews are deleted (moved into the intent module's repository; the new columns make them incomplete). Rejected: extending the reviews repository (wrong owner).
 - **A single `IntentService` lives in the container** (`container.intentService`, typed as the `IntentPort`, with an `overrides.intent` slot), so the GET route and the review executor share one per-PR in-flight `Map<prId, Promise>`. Rejected: building it in `routes.ts` (two instances means two LLM calls).
 - **No-intent requests stay byte-identical, including the JSON schema.** Shared `Finding` gains `scope: FindingScope.nullish()`. Without intent the engine sends `Review` with `findings: Finding.omit({scope:true})`; with intent it sends `Finding.extend({scope: FindingScope})`. `schemaName` stays `'Review'`. A file snapshot taken before the change guards both. Rejected: always sending `scope` (changes today's request).
 - **`INTENT_USAGE_RULES` (trusted) is appended to the system message after `INJECTION_GUARD`, only when intent is present.** The intent block is `## PR intent` + `wrapUntrusted('pr-intent', …)`, placed right after `## PR description`. Rejected: putting the rules in the user message (that is the untrusted channel).
@@ -92,7 +92,7 @@ Seams we reuse:
 
 ## Insights applied
 - server/INSIGHTS 2026-11-27 (`withTimeout` doesn't abort; a timed-out job is failed, not retried) → DocFetcher uses socket timeouts and `req.destroy()`. The classifier call passes `timeoutMs: 60_000, maxRetries: 1`.
-- server 2026-11-28 (drizzle-kit needs a TTY for rename/add+drop) → the migration is a Human action (Step 2).
+- server 2026-11-28 (drizzle-kit needs a TTY for rename/add+drop) → avoided: no rename, the migration only adds columns, so `pnpm db:generate` runs non-interactively.
 - server 2026-11-21 (`doublePrecision` for USD; cost comes from the engine) → `pr_intent.cost_usd` is `doublePrecision`, filled from `res.costUsd`.
 - server 2026-11-27 (PersistenceError; never persist driver or provider text verbatim) → `pr_intent.error` holds a short safe message (provider text capped at 300 chars).
 - server 2026-11-27 (the zod `serializerCompiler` drops unknown keys) → `PrIntentResponse` lists every field the UI reads; `GET /pulls/:id/runs` must keep `scope_filtered` in `RunSummary`.
@@ -145,9 +145,9 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
   - create `reviewer-core/test/review-request.snapshot.test.ts` + its `__snapshots__`/fixture file;
   - rsync to `client/src/vendor/shared`.
 - Change:
-  - `intent.ts`: `IntentConfidence`, `IntentSourceKind` (`title|description|files|issue|pull|repo_doc|changed_doc|github_doc|gist|web_doc`), `IntentSourceStatus`, `IntentSource{id,kind,ref,title?,status,chars,reason?}`, `MissingContext`, `IntentStatus`, `IntentClassification{summary,in_scope,out_of_scope,sources_used,notes?,confidence?}`.
+  - `intent.ts`: `IntentConfidence`, `IntentSourceKind` (`title|description|files|issue|pull|repo_doc|changed_doc|github_doc|gist|web_doc`), `IntentSourceStatus`, `IntentSource{id,kind,ref,title?,status,chars,reason?}`, `MissingContext`, `IntentStatus`, `IntentClassification{intent,in_scope,out_of_scope,sources_used,notes?,confidence?}`.
   - Move `PrIntentRecord` from `review-api.ts` into `intent.ts`, defined as `Intent + pr_id, confidence, sources, missing_context, notes?, head_sha, provider, model, tokens_in, tokens_out, cost_usd (nullable), derived_at`. Add `PrIntentResponse`.
-  - `brief.ts`: `intent` → `summary`.
+  - `brief.ts`: `Intent` unchanged (field names stay `intent`, `in_scope`, `out_of_scope`).
   - `findings.ts`: `FindingScope` + `Finding.scope` nullish.
   - `trace.ts`: `PromptAssembly.intent`, `RunStats.scope_filtered`, `RunSummary.scope_filtered` (all nullish).
   - `platform.ts`: `LinkedRef{owner,repo,number}` and `PrDetail.linked_refs` nullish.
@@ -168,7 +168,7 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
   - modify `reviews/repository/review.repo.ts:39-41`, `repository/mappers.ts:21-23`, and `pulls/repository.ts:123-160` (store `linked_refs`).
 - Change:
   - `pr_intent`:
-    - rename `intent` → `summary` (`text NOT NULL DEFAULT ''`);
+    - keep `intent`, `in_scope`, `out_of_scope` as they are (no rename);
     - add `confidence text CHECK IN (high,medium,low)`;
     - add `sources`/`missing_context` as `jsonb NOT NULL DEFAULT '[]'` with an array CHECK;
     - add `notes text`, `head_sha text NOT NULL`, `provider`, `model`;
@@ -182,7 +182,7 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
 - Done when:
   - exactly one new `.sql` file exists and `git diff` shows no change to `0000`–`0014`;
   - gates S and S-IT pass.
-- Human action: run `pnpm db:generate --name m3_intent_layer` in a TTY (cwd `server`) and answer "rename column" for `intent → summary`. If no TTY is available, use the INSIGHTS two-run fallback and record the deviation. Run `pnpm db:migrate` locally.
+- Generate with `pnpm db:generate --name m3_intent_layer` (cwd `server`); additive only, so no interactive prompt. Then `pnpm db:migrate` locally (Docker Postgres).
 
 ### Step 3. `GitClient.readFileAt` (module: server) [TDD]
 - Files: modify `vendor/shared/adapters.ts:205-228`, `adapters/git/simple-git.ts`, `adapters/mocks.ts:247-300` (`filesAt` option, `readAtCalls`), `server/test/git-adapter-safety.test.ts`; rsync.
@@ -357,7 +357,7 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
 - Change:
   - The card reads `prId`/`repoFullName`/`headSha` from `pr-context`.
   - Pure helpers: `intentViewState`, `sourceHref` (blob, issue and gist URLs), `isTitleOnly`.
-  - It shows: summary; In/Out of scope; confidence badge; sources with read/truncated/unavailable + reason, linked to the original; Missing context; model + relative time; Re-derive.
+  - It shows: intent text; In/Out of scope; confidence badge; sources with read/truncated/unavailable + reason, linked to the original; Missing context; model + relative time; Re-derive.
   - States: skeleton, stale banner, failed (the `t.rich` link to Settings → API keys / OpenRouter), empty-description note.
   - Overview renders the card even when there is no body.
 - Skills: frontend-ui-architecture, react-best-practices, next-best-practices, react-testing-library.
@@ -372,7 +372,7 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
   - `prReview.json`.
 - Change: the badge shows when `f.scope === 'out'`; the banner shows `{count} out-of-scope comments filtered` when `> 0`.
 - Skills: frontend-ui-architecture, react-best-practices, next-best-practices, react-testing-library.
-- Done when: the badge renders only for `scope:'out'`; the banner hides when the count is 0 or null; the strip shows the summary + confidence; gate C passes.
+- Done when: the badge renders only for `scope:'out'`; the banner hides when the count is 0 or null; the strip shows the intent text + confidence; gate C passes.
 
 ### Step 18. Seed demo PR + intents (module: server)
 - Files: create `server/src/db/seed-intent.ts`; modify `server/src/db/seed.ts` and `server/test/seed-data.test.ts`; create `server/test/seed-intent.it.test.ts`.
@@ -384,7 +384,7 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
 
 ### Step 19. e2e flow 11 (module: e2e)
 - Files: create `e2e/specs/11-pr-intent.flow.json`; modify the coverage table in `e2e/README.md`.
-- Change: root → PR list → `wait --text` #483 title → click → `/pulls/483` → networkidle → summary text → spec path + "read" → Missing context reason → Agent runs → "Outside PR scope". No LLM, only `--text`/`find`.
+- Change: root → PR list → `wait --text` #483 title → click → `/pulls/483` → networkidle → intent text → spec path + "read" → Missing context reason → Agent runs → "Outside PR scope". No LLM, only `--text`/`find`.
 - Skills: none in the table.
 - Done when: gate E passes, including `npm run e2e:hermetic` with all 11 flows (02/04/09 unchanged and green).
 
@@ -419,7 +419,6 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
 
 ## Risks & open questions
 - Resolved in the spec (2026-11-29): `none` status kept only as the client's initial state; 60k-char total budget accepted; classifier `confidence` (lower-only) accepted; `RunSummary.scope_filtered`, `PrDetail.linked_refs`/`LinkedRef` accepted.
-- The rename needs a TTY drizzle-kit run. The fallback is two migrations, which conflicts with "one migration" (human decides).
 - `closingIssuesReferences` under a fine-grained PAT, and for non-default-branch PRs, is unverified. Mitigation: the body-parse fallback; errors become `[]`.
 - Node `lookup` callback shapes differ (`all:true` under `autoSelectFamily`). Mitigation: tests cover both shapes.
 - Existing executor tests break type-checking until they get the new `intent` dep (Step 13 updates them). In IT tests, intent resolution hits `llm('openrouter')` → `ConfigError` → fallback. Tests that count calls on a shared mock may shift.
