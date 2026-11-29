@@ -6,9 +6,14 @@ import type {
   RunEventKind,
   UnifiedDiff,
 } from '@devdigest/shared';
-import { Finding as FindingSchema, Review as ReviewSchema } from '@devdigest/shared';
+import {
+  Finding as FindingSchema,
+  FindingScope,
+  Review as ReviewSchema,
+} from '@devdigest/shared';
 import { z } from 'zod';
-import { assemblePrompt } from '../prompt.js';
+import { assemblePrompt, type ReviewIntent } from '../prompt.js';
+import { applyScopeFilter } from './scope.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 
@@ -33,6 +38,11 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
  */
 export const REVIEW_REQUEST_SCHEMA = ReviewSchema.extend({
   findings: z.array(FindingSchema.omit({ scope: true })),
+});
+
+/** Request schema when an intent is present: every finding must carry `scope`. */
+const REVIEW_REQUEST_SCHEMA_WITH_SCOPE = ReviewSchema.extend({
+  findings: z.array(FindingSchema.extend({ scope: FindingScope })),
 });
 
 /** Default map-reduce threshold (matches the server's FILE_MAP_THRESHOLD_LINES). */
@@ -80,6 +90,8 @@ export interface ReviewInput {
   /** PR author's description/body (untrusted; truncated + delimiter-wrapped in
       the prompt). Empty/undefined → section omitted. */
   prDescription?: string;
+  /** Derived PR intent (M3). When set, findings are scoped and the scope filter runs. */
+  intent?: ReviewIntent;
   /** Task framing line, e.g. "Review PR #482 …". */
   task?: string;
   /** Override the structured-output retry budget. */
@@ -114,6 +126,8 @@ export interface ReviewOutcome {
   assembly: PromptAssembly;
   /** Per-chunk labels (for the run trace's tool_calls). */
   chunks: { label: string }[];
+  /** Findings removed by the scope filter (out-of-scope drops + collapsed duplicates). */
+  scopeFiltered: number;
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
@@ -144,6 +158,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     callers: input.callers,
     repoMap: input.repoMap,
     prDescription: input.prDescription,
+    ...(input.intent ? { intent: input.intent } : {}),
     task: input.task,
   };
 
@@ -182,7 +197,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     if (mode === 'single-pass') assembly = a.assembly;
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
-      schema: REVIEW_REQUEST_SCHEMA,
+      schema: input.intent ? REVIEW_REQUEST_SCHEMA_WITH_SCOPE : REVIEW_REQUEST_SCHEMA,
       schemaName: 'Review',
       messages: a.messages,
       maxRetries,
@@ -210,15 +225,22 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
-  // Score is derived from the findings that SURVIVED grounding (not the model's
+  // Scope filter runs after grounding so only grounded findings are counted.
+  const scoped = applyScopeFilter(ground.kept, input.intent);
+  if (scoped.filtered.length > 0) {
+    emit('info', `Scope filter: ${scoped.filtered.length} out-of-scope finding(s) filtered`);
+  }
+
+  // Score is derived from the findings that SURVIVED grounding and the scope filter (not the model's
   // self-reported number, and not the pre-grounding set) so the score, the
   // findings list, and the deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, findings: scoped.kept, score: scoreFromFindings(scoped.kept) },
     grounding,
     dropped: ground.dropped,
     mode,
     assembly,
+    scopeFiltered: scoped.filtered.length,
     chunks: chunks.map((c) => ({ label: c.label })),
     tokensIn,
     tokensOut,
