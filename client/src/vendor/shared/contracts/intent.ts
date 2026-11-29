@@ -74,10 +74,12 @@ export const PrIntentRecord = Intent.extend({
 });
 export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 
-/** `GET /pulls/:id/intent`. `intent` is null unless status is ready/stale. */
-export const PrIntentResponse = z.object({
-  status: IntentStatus,
-  intent: PrIntentRecord.nullable(),
-  error: z.string().nullish(),
-});
+/** `GET /pulls/:id/intent`. `intent` is a record only when status is ready/stale, null otherwise. */
+export const PrIntentResponse = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('ready'), intent: PrIntentRecord, error: z.string().nullish() }),
+  z.object({ status: z.literal('stale'), intent: PrIntentRecord, error: z.string().nullish() }),
+  z.object({ status: z.literal('none'), intent: z.null(), error: z.string().nullish() }),
+  z.object({ status: z.literal('deriving'), intent: z.null(), error: z.string().nullish() }),
+  z.object({ status: z.literal('failed'), intent: z.null(), error: z.string().nullish() }),
+]);
 export type PrIntentResponse = z.infer<typeof PrIntentResponse>;

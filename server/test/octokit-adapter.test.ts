@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { OctokitGitHubClient } from '../src/adapters/github/octokit.js';
-import { ExternalServiceError } from '../src/platform/errors.js';
+import { ExternalServiceError, ValidationError } from '../src/platform/errors.js';
 
 /**
  * M3 Step 4 — OctokitGitHubClient over a stub `fetch` injected through the
@@ -90,6 +90,57 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     expect(calls[0]!.url).toContain('/repos/acme/api/contents/specs/a.md');
     expect(calls[0]!.url).toContain('ref=abc1234');
     expect(calls[0]!.headers.get('accept')).toBe('application/vnd.github.raw+json');
+  });
+
+  it.each([
+    ['parent traversal', 'abc1234', '../x'],
+    ['embedded traversal', 'abc1234', 'docs/../../user'],
+    ['absolute path', 'abc1234', '/abs'],
+    ['leading dash', 'abc1234', '-x'],
+    ['empty segment', 'abc1234', 'a//b'],
+    ['dot segment', 'abc1234', 'a/./b'],
+    ['query char', 'abc1234', 'a?b'],
+    ['fragment char', 'abc1234', 'a#b'],
+    ['pre-encoded dots', 'abc1234', 'a%2e%2e'],
+    ['backslash', 'abc1234', 'a\\b'],
+    ['NUL byte', 'abc1234', 'a\0b'],
+    ['ref with whitespace', 'a b', 'ok.md'],
+    ['ref with ..', 'a..b', 'ok.md'],
+  ])('rejects without any request: %s', async (_label, ref, path) => {
+    const { fn, calls } = stubFetch(() => new Response('x', { status: 200 }));
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    const err = await client.getContent('acme', 'api', ref, path).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['owner with slash', 'ac/me', 'api'],
+    ['owner with dots', '..', 'api'],
+    ['empty owner', '', 'api'],
+    ['repo with slash', 'acme', 'a/b'],
+    ['repo dot-dot', 'acme', '..'],
+    ['repo with space', 'acme', 'a b'],
+  ])('rejects a bad repository without any request: %s', async (_label, owner, repo) => {
+    const { fn, calls } = stubFetch(() => new Response('x', { status: 200 }));
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    const err = await client.getContent(owner, repo, 'abc1234', 'a.md').catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('percent-encodes each path segment but keeps "/" literal', async () => {
+    const { fn, calls } = stubFetch(() => new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } }));
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    await client.getContent('acme', 'api', 'abc1234', 'my docs/ünï.md');
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toContain('/repos/acme/api/contents/my%20docs/%C3%BCn%C3%AF.md');
   });
 
   it('translates a 404 into ExternalServiceError', async () => {

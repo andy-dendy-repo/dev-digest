@@ -4,6 +4,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile, access } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SimpleGitClient, UnsafeClonePathError } from '../src/adapters/git/simple-git.js';
+import { ExternalServiceError, ValidationError } from '../src/platform/errors.js';
 
 /**
  * S1 (security hardening) — the adapter's own line of defence:
@@ -108,6 +109,22 @@ describe('SimpleGitClient.readFileAt', () => {
     ['branch name (not a sha)', 'main'],
   ])('throws for a ref that is not a hex sha: %s', async (_label, ref) => {
     await expect(client.readFileAt(REPO_REF, ref, 'specs/a.md')).rejects.toThrow();
+  });
+
+  it('invalid ref/path input throws ValidationError', async () => {
+    await expect(client.readFileAt(REPO_REF, sha, '../x')).rejects.toBeInstanceOf(ValidationError);
+    await expect(client.readFileAt(REPO_REF, '--output=x', 'specs/a.md')).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('a git failure surfaces as ExternalServiceError with the cause attached', async () => {
+    const notARepo = join(work, 'not-a-repo-clones');
+    await mkdir(join(notARepo, 'acme', 'readat'), { recursive: true });
+    const broken = new SimpleGitClient(notARepo);
+
+    const err = await broken.readFileAt(REPO_REF, sha, 'specs/a.md').catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ExternalServiceError);
+    expect((err as { cause?: unknown }).cause).toBeDefined();
   });
 
   it('throws for a blob above 1 MB', async () => {

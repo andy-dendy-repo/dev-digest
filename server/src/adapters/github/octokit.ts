@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { Octokit } from 'octokit';
 import type {
   GitHubClient,
@@ -16,8 +17,8 @@ import type {
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { translateGitHubError } from './errors.js';
-import { ExternalServiceError } from '../../platform/errors.js';
-import { closingIssueNumbers } from './linked-issues.js';
+import { ExternalServiceError, ValidationError } from '../../platform/errors.js';
+import { closingIssueNumbers } from '../../modules/intent/domain.js';
 
 const TIMEOUT = 30_000;
 const CONTENT_MAX_BYTES = 1024 * 1024;
@@ -412,13 +413,14 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   async getContent(owner: string, repo: string, ref: string, path: string): Promise<string> {
+    const safePath = contentPath(owner, repo, ref, path);
     const res = await this.call(() =>
       withTimeout(
         // `{+path}` keeps the slashes of a nested path (rest.repos.getContent escapes them).
         this.octokit.request('GET /repos/{owner}/{repo}/contents/{+path}', {
           owner,
           repo,
-          path,
+          path: safePath,
           ref,
           headers: { accept: 'application/vnd.github.raw+json' },
         }),
@@ -451,4 +453,27 @@ export class OctokitGitHubClient implements GitHubClient {
     );
     return res.data.login;
   }
+}
+
+const GH_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const GH_REPO = /^[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * Validates the parts that reach the token-bearing contents URL and returns the
+ * path with each segment URL-encoded. Throws ValidationError before any request.
+ */
+function contentPath(owner: string, repo: string, ref: string, path: string): string {
+  if (!GH_OWNER.test(owner)) throw new ValidationError('Invalid repository owner');
+  if (!GH_REPO.test(repo) || repo === '.' || repo === '..') throw new ValidationError('Invalid repository name');
+  // eslint-disable-next-line no-control-regex
+  if (ref === '' || /[\s\u0000-\u001f\u007f]/.test(ref) || ref.includes('..')) throw new ValidationError('Invalid ref');
+  if (path === '' || path.includes('\0') || path.startsWith('/') || path.startsWith('-')) {
+    throw new ValidationError('Invalid path');
+  }
+  if (/[?#%\\]/.test(path)) throw new ValidationError('Invalid path');
+  const normalised = posix.normalize(path);
+  if (normalised !== path || normalised === '.' || normalised.startsWith('..')) throw new ValidationError('Invalid path');
+  const segments = path.split('/');
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) throw new ValidationError('Invalid path');
+  return segments.map(encodeURIComponent).join('/');
 }

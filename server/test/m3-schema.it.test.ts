@@ -61,8 +61,11 @@ d('M3 schema (Testcontainers pg)', () => {
 
   it('CHECKs reject pr_intent.status="x" and findings.scope="maybe"', async () => {
     const [other] = await pg.handle.db.select().from(t.pullRequests).limit(1);
+    // Satisfy ready/failed/confidence checks so only the status CHECK can fire.
     await expect(
-      pg.handle.db.insert(t.prIntent).values({ prId: other!.id, intent: 'i', headSha: 's', status: 'x' }),
+      pg.handle.db.insert(t.prIntent).values({
+        prId: other!.id, intent: 'i', headSha: 's', confidence: 'high', error: 'e', status: 'x' as never,
+      }),
     ).rejects.toMatchObject({ cause: { code: '23514', constraint_name: 'pr_intent_status_check' } });
 
     const review = await new ReviewRepository(pg.handle.db).insertReview({
@@ -71,9 +74,39 @@ d('M3 schema (Testcontainers pg)', () => {
     await expect(
       pg.handle.db.insert(t.findings).values({
         reviewId: review.id, file: 'a', startLine: 1, endLine: 1, severity: 'CRITICAL', category: 'bug',
-        title: 't', rationale: 'r', confidence: 1, scope: 'maybe',
+        title: 't', rationale: 'r', confidence: 1, scope: 'maybe' as never,
       }),
     ).rejects.toMatchObject({ cause: { code: '23514', constraint_name: 'findings_scope_check' } });
+  });
+
+  it('pr_intent row CHECKs: ready needs intent, failed needs error; a valid failed row is accepted', async () => {
+    // Rejected inserts leave nothing behind, so one PR serves every case; clear any seeded row first.
+    await pg.handle.db.delete(t.prIntent).where(eq(t.prIntent.prId, prId));
+    const [a, b, c] = [prId, prId, prId];
+
+    await expect(
+      pg.handle.db.insert(t.prIntent).values({
+        prId: a!, intent: null, headSha: 's', confidence: 'high', status: 'ready',
+      }),
+    ).rejects.toMatchObject({ cause: { code: '23514', constraint_name: 'pr_intent_ready_check' } });
+
+    await expect(
+      pg.handle.db.insert(t.prIntent).values({
+        prId: b!, intent: null, headSha: 's', status: 'failed', error: null,
+      }),
+    ).rejects.toMatchObject({ cause: { code: '23514', constraint_name: 'pr_intent_failed_check' } });
+
+    await pg.handle.db.insert(t.prIntent).values({
+      prId: c!, intent: null, headSha: 's', status: 'failed', error: 'boom',
+    });
+    const [row] = await pg.handle.db.select().from(t.prIntent).where(eq(t.prIntent.prId, c!));
+    expect(row).toMatchObject({ status: 'failed', intent: null, error: 'boom' });
+  });
+
+  it('pull_requests_linked_refs_check rejects a non-array linked_refs', async () => {
+    await expect(
+      pg.handle.db.update(t.pullRequests).set({ linkedRefs: sql`'{}'::jsonb` as never }).where(eq(t.pullRequests.id, prId)),
+    ).rejects.toMatchObject({ cause: { code: '23514', constraint_name: 'pull_requests_linked_refs_check' } });
   });
 
   it('pull_requests.linked_refs defaults to []', async () => {

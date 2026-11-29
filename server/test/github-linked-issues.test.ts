@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { closingIssueNumbers } from '../src/adapters/github/linked-issues.js';
+import { closingIssueNumbers } from '../src/modules/intent/domain.js';
 
 /**
  * M3 Step 4 — the PR-body linked-issue parse is narrowed to closing keywords +

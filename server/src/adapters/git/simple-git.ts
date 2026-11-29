@@ -10,6 +10,7 @@ import type {
   BlameLine,
   GitCommit,
 } from '@devdigest/shared';
+import { ExternalServiceError, ValidationError } from '../../platform/errors.js';
 import { parseUnifiedDiff } from '../../modules/reviews/diff.js';
 
 /**
@@ -26,11 +27,11 @@ const MISSING_OBJECT = /not a valid object name|does not exist|exists on disk, b
 
 /** Normalise a repo-relative path for `git cat-file`; throws on anything that could escape or be read as an option. */
 function safeRepoPath(path: string): string {
-  if (path.includes('\0')) throw new Error('Invalid path: NUL byte');
-  if (path.startsWith('/') || path.startsWith('-')) throw new Error(`Invalid path: ${path}`);
+  if (path.includes('\0')) throw new ValidationError('Invalid path: NUL byte');
+  if (path.startsWith('/') || path.startsWith('-')) throw new ValidationError(`Invalid path: ${path}`);
   const normalised = posix.normalize(path);
   if (normalised === '.' || normalised.startsWith('..') || normalised.startsWith('/') || normalised.startsWith('-')) {
-    throw new Error(`Invalid path: ${path}`);
+    throw new ValidationError(`Invalid path: ${path}`);
   }
   return normalised;
 }
@@ -292,7 +293,7 @@ export class SimpleGitClient implements GitClient {
   }
 
   async readFileAt(repo: RepoRef, ref: string, path: string): Promise<string | null> {
-    if (!HEX_REF.test(ref)) throw new Error('Invalid ref: expected a 7-40 char hex sha');
+    if (!HEX_REF.test(ref)) throw new ValidationError('Invalid ref: expected a 7-40 char hex sha');
     const safe = safeRepoPath(path);
     const object = `${ref}:${safe}`;
     const git = this.git(repo);
@@ -301,13 +302,24 @@ export class SimpleGitClient implements GitClient {
       size = Number((await git.raw(['cat-file', '-s', object])).trim());
     } catch (err) {
       if (MISSING_OBJECT.test(err instanceof Error ? err.message : String(err))) return null;
-      throw err;
+      throw gitFailure(`git cat-file failed for ${ref.slice(0, 7)}:${safe}`, err);
     }
     if (!Number.isFinite(size) || size > READ_AT_MAX_BYTES) {
-      throw new Error(`File too large to read at ${ref.slice(0, 7)} (limit ${READ_AT_MAX_BYTES} bytes)`);
+      throw new ValidationError(`File too large to read at ${ref.slice(0, 7)} (limit ${READ_AT_MAX_BYTES} bytes)`);
     }
-    return git.raw(['cat-file', 'blob', object]);
+    try {
+      return await git.raw(['cat-file', 'blob', object]);
+    } catch (err) {
+      throw gitFailure(`git cat-file failed for ${ref.slice(0, 7)}:${safe}`, err);
+    }
   }
+}
+
+/** A git subprocess failure as an ExternalServiceError; the raw error stays on `cause`, not in the message. */
+function gitFailure(message: string, cause: unknown): ExternalServiceError {
+  const e = new ExternalServiceError(message);
+  (e as { cause?: unknown }).cause = cause;
+  return e;
 }
 
 function parseBlamePorcelain(raw: string): BlameLine[] {

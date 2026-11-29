@@ -49,9 +49,9 @@ export const PromptAssembly = z.object({
   /** PR author's description/body (truncated); null when absent. */
   pr_description: z.string().nullish(),
   user: z.string(),
-  /** Tokens per non-empty slot above (cl100k, counted server-side) — M2. */
   /** Derived PR intent block (M3); null when no intent was used. */
   intent: z.string().nullish(),
+  /** Tokens per non-empty slot above (cl100k, counted server-side) — M2. */
   section_tokens: z.record(z.number().int()).optional(),
   /** The skills in the `skills` slot, in prompt order, with the tokens each adds — M2. */
   skills_detail: z

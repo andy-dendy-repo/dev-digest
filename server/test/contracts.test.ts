@@ -330,12 +330,22 @@ describe('M3 intent-layer contracts', () => {
   });
 
   it('PrIntentResponse: every status; intent null while deriving; unknown status rejected', () => {
-    for (const status of ['none', 'deriving', 'ready', 'stale', 'failed']) {
+    for (const status of ['none', 'deriving', 'failed']) {
       expect(() => PrIntentResponse.parse({ status, intent: null })).not.toThrow();
     }
-    expect(PrIntentResponse.parse({ status: 'ready', intent: record }).intent).toEqual(record);
+    for (const status of ['ready', 'stale']) {
+      expect(PrIntentResponse.parse({ status, intent: record }).intent).toEqual(record);
+    }
     expect(PrIntentResponse.parse({ status: 'failed', intent: null, error: 'boom' }).error).toBe('boom');
     expect(() => PrIntentResponse.parse({ status: 'pending', intent: null })).toThrow();
+  });
+
+  it('PrIntentResponse: ready/stale require a record; none/deriving/failed forbid one', () => {
+    expect(() => PrIntentResponse.parse({ status: 'ready', intent: null })).toThrow();
+    expect(() => PrIntentResponse.parse({ status: 'stale', intent: null })).toThrow();
+    for (const status of ['none', 'deriving', 'failed']) {
+      expect(() => PrIntentResponse.parse({ status, intent: record })).toThrow();
+    }
   });
 
   it('LinkedRef + PrDetail.linked_refs (nullish) and RunStats.scope_filtered', () => {

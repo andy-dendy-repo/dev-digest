@@ -1,5 +1,5 @@
 {
-  "id": "9e18f487-c793-405b-bf1d-855b9e87b035",
+  "id": "4fea7f22-ee36-4967-9c2c-d4659022a671",
   "prevId": "efca6b31-afd8-4cc9-9af2-40b2048d6990",
   "version": "7",
   "dialect": "postgresql",
@@ -732,7 +732,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "pull_requests_linked_refs_check": {
+          "name": "pull_requests_linked_refs_check",
+          "value": "jsonb_typeof(\"pull_requests\".\"linked_refs\") = 'array'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.findings": {
@@ -934,7 +939,7 @@
           "name": "intent",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "in_scope": {
           "name": "in_scope",
@@ -1060,6 +1065,14 @@
         "pr_intent_status_check": {
           "name": "pr_intent_status_check",
           "value": "\"pr_intent\".\"status\" IN ('ready', 'failed')"
+        },
+        "pr_intent_ready_check": {
+          "name": "pr_intent_ready_check",
+          "value": "\"pr_intent\".\"status\" = 'failed' OR (\"pr_intent\".\"intent\" IS NOT NULL AND \"pr_intent\".\"confidence\" IS NOT NULL)"
+        },
+        "pr_intent_failed_check": {
+          "name": "pr_intent_failed_check",
+          "value": "\"pr_intent\".\"status\" = 'ready' OR \"pr_intent\".\"error\" IS NOT NULL"
         },
         "pr_intent_sources_check": {
           "name": "pr_intent_sources_check",

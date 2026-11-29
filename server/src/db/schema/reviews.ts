@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { pgTable, uuid, text, integer, jsonb, timestamp, doublePrecision, index, check } from 'drizzle-orm/pg-core';
+import type { IntentSource, MissingContext } from '@devdigest/shared';
 import { now } from './_shared';
 import { workspaces } from './core';
 import { pullRequests } from './pulls';
@@ -54,7 +55,7 @@ export const findings = pgTable(
     kind: text('kind').notNull().default('finding'),
     trifectaComponents: jsonb('trifecta_components').$type<string[]>(),
     // M3: 'in' | 'out' of the PR's derived intent; null when no intent was used.
-    scope: text('scope'),
+    scope: text('scope', { enum: ['in', 'out'] }),
     acceptedAt: timestamp('accepted_at', { withTimezone: true }),
     dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
   },
@@ -71,13 +72,14 @@ export const prIntent = pgTable(
     prId: uuid('pr_id')
       .primaryKey()
       .references(() => pullRequests.id, { onDelete: 'cascade' }),
-    intent: text('intent').notNull(),
+    // Nullable: a 'failed' row has no derived intent (see the row CHECKs below).
+    intent: text('intent'),
     inScope: jsonb('in_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     outOfScope: jsonb('out_of_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     // M3 provenance. status 'ready' rows carry a derived intent; 'failed' rows keep a short safe error.
-    confidence: text('confidence'),
-    sources: jsonb('sources').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
-    missingContext: jsonb('missing_context').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    confidence: text('confidence', { enum: ['high', 'medium', 'low'] }),
+    sources: jsonb('sources').$type<IntentSource[]>().notNull().default(sql`'[]'::jsonb`),
+    missingContext: jsonb('missing_context').$type<MissingContext[]>().notNull().default(sql`'[]'::jsonb`),
     notes: text('notes'),
     headSha: text('head_sha').notNull(),
     provider: text('provider'),
@@ -85,13 +87,16 @@ export const prIntent = pgTable(
     tokensIn: integer('tokens_in'),
     tokensOut: integer('tokens_out'),
     costUsd: doublePrecision('cost_usd'),
-    status: text('status').notNull().default('ready'),
+    status: text('status', { enum: ['ready', 'failed'] }).notNull().default('ready'),
     error: text('error'),
     derivedAt: timestamp('derived_at', { withTimezone: true }).notNull().default(sql`now()`),
   },
   (t) => ({
     confidenceCheck: check('pr_intent_confidence_check', sql`${t.confidence} IN ('high', 'medium', 'low')`),
     statusCheck: check('pr_intent_status_check', sql`${t.status} IN ('ready', 'failed')`),
+    // A ready row must carry the derived intent and its confidence; a failed row must say why.
+    readyCheck: check('pr_intent_ready_check', sql`${t.status} = 'failed' OR (${t.intent} IS NOT NULL AND ${t.confidence} IS NOT NULL)`),
+    failedCheck: check('pr_intent_failed_check', sql`${t.status} = 'ready' OR ${t.error} IS NOT NULL`),
     sourcesCheck: check('pr_intent_sources_check', sql`jsonb_typeof(${t.sources}) = 'array'`),
     missingCheck: check('pr_intent_missing_context_check', sql`jsonb_typeof(${t.missingContext}) = 'array'`),
   }),
