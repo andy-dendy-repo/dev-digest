@@ -27,6 +27,13 @@ export interface SkillPatch {
   enabled?: boolean;
 }
 
+/** One immutable body snapshot of a skill (`skill_versions`). */
+export interface SkillVersionRecord {
+  version: number;
+  body: string;
+  createdAt: Date;
+}
+
 /** Skills of a workspace and their immutable body versions. */
 export interface SkillsPort {
   /** All skills of the workspace (with `agent_count`), by name. */
@@ -36,6 +43,10 @@ export interface SkillsPort {
   nameTaken(workspaceId: string, name: string, exceptId?: string): Promise<boolean>;
   insert(values: NewSkill): Promise<Skill>;
   update(workspaceId: string, id: string, patch: SkillPatch): Promise<Skill | undefined>;
+  /** Body snapshots, newest first; undefined when no such skill exists in the workspace. */
+  listVersions(workspaceId: string, id: string): Promise<SkillVersionRecord[] | undefined>;
+  /** One body snapshot; undefined when the skill or the version does not exist. */
+  getVersion(workspaceId: string, id: string, version: number): Promise<SkillVersionRecord | undefined>;
   /** False when no such skill exists in the workspace. Agent links cascade. */
   deleteById(workspaceId: string, id: string): Promise<boolean>;
   /**

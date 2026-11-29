@@ -20,6 +20,9 @@ export function Chip({
   const [h, setH] = React.useState(false);
   return (
     <button
+      type="button"
+      // A chip with a click handler is a toggle: expose its on/off state.
+      aria-pressed={onClick ? !!active : undefined}
       onClick={onClick}
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}

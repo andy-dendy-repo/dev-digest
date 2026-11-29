@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Skill } from '@devdigest/shared';
 import { SkillsService } from '../src/modules/skills/service.js';
 import { parseSkillImport, splitFrontmatter } from '../src/modules/skills/import-parser.js';
-import type { NewSkill, SkillPatch, SkillsPort } from '../src/modules/skills/ports.js';
+import type { NewSkill, SkillPatch, SkillsPort, SkillVersionRecord } from '../src/modules/skills/ports.js';
 
 /** Hermetic: the import parser (pure) and SkillsService over an in-memory port. */
 
@@ -80,6 +80,10 @@ describe('parseSkillImport', () => {
 
 class FakeSkills implements SkillsPort {
   rows: (Skill & { workspaceId: string })[] = [];
+  versions = new Map<string, SkillVersionRecord[]>();
+  private snapshot(id: string, version: number, body: string) {
+    this.versions.set(id, [{ version, body, createdAt: new Date(0) }, ...(this.versions.get(id) ?? [])]);
+  }
   async list(ws: string) {
     return this.rows.filter((r) => r.workspaceId === ws);
   }
@@ -92,13 +96,25 @@ class FakeSkills implements SkillsPort {
   async insert(v: NewSkill) {
     const row = { ...v, id: `s${this.rows.length + 1}`, version: 1, evidence_files: null };
     this.rows.push(row);
+    this.snapshot(row.id, 1, row.body);
     return row;
   }
   async update(ws: string, id: string, patch: SkillPatch) {
     const row = await this.getById(ws, id);
     if (!row) return undefined;
+    const bodyChanged = patch.body !== undefined && patch.body !== row.body;
     Object.assign(row, patch);
+    if (bodyChanged) {
+      row.version += 1;
+      this.snapshot(id, row.version, row.body);
+    }
     return row;
+  }
+  async listVersions(ws: string, id: string) {
+    return (await this.getById(ws, id)) ? (this.versions.get(id) ?? []) : undefined;
+  }
+  async getVersion(ws: string, id: string, version: number) {
+    return (await this.listVersions(ws, id))?.find((v) => v.version === version);
   }
   async deleteById() {
     return true;
@@ -137,5 +153,29 @@ describe('SkillsService', () => {
     await expect(service.create('ws', body)).rejects.toMatchObject({ statusCode: 409 });
     await expect(service.update('ws', other.id, { name: body.name })).rejects.toMatchObject({ statusCode: 409 });
     await expect(service.create('ws2', body)).resolves.toMatchObject({ name: body.name });
+  });
+
+  it('lists body versions newest first and restores an old body as a NEW version', async () => {
+    const { service } = make();
+    const skill = await service.create('ws', body);
+    await service.update('ws', skill.id, { body: 'Second body.' });
+    await service.update('ws', skill.id, { description: 'Renamed only.' }); // no new version
+
+    const versions = await service.listVersions('ws', skill.id);
+    expect(versions?.map((v) => [v.version, v.body])).toEqual([
+      [2, 'Second body.'],
+      [1, 'Check empty input.'],
+    ]);
+    // Token count = the block this body would render with the CURRENT name/description.
+    expect(versions?.[1]?.token_count).toBe('### test-corner-cases\n> Renamed only.\n\nCheck empty input.'.length);
+
+    const restored = await service.restoreVersion('ws', skill.id, 1);
+    expect(restored).toMatchObject({ version: 3, body: 'Check empty input.' });
+    expect((await service.listVersions('ws', skill.id))?.map((v) => v.version)).toEqual([3, 2, 1]);
+
+    // Restoring the body that is already current changes nothing.
+    expect(await service.restoreVersion('ws', skill.id, 3)).toMatchObject({ version: 3 });
+    expect(await service.restoreVersion('ws', skill.id, 9)).toBeUndefined();
+    expect(await service.listVersions('ws2', skill.id)).toBeUndefined();
   });
 });

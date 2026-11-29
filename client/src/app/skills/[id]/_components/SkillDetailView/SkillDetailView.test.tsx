@@ -31,6 +31,12 @@ vi.mock("@/lib/hooks/skills", () => ({
   useDeleteSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useCreateSkill: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false }),
   usePreviewSkillImport: () => ({ mutateAsync: vi.fn(), reset: vi.fn() }),
+  useSkillVersions: () => ({
+    data: [{ version: 5, body: SKILL.body, created_at: "2026-11-28T10:00:00Z", token_count: 166 }],
+    isLoading: false,
+    isError: false,
+  }),
+  useRestoreSkillVersion: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import { SkillDetailView } from "./SkillDetailView";
@@ -67,5 +73,12 @@ describe("SkillDetailView", () => {
     renderWithProviders(<SkillDetailView id="s1" />);
     expect(screen.getByRole("heading", { name: "PR Quality Rubric" })).toBeInTheDocument();
     await screen.findByText("Correctness first.");
+  });
+
+  it("?tab=versions opens the version history", () => {
+    h.search = new URLSearchParams("tab=versions");
+    renderWithProviders(<SkillDetailView id="s1" />);
+    expect(screen.getByRole("heading", { name: "Version history" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore v5" })).toBeDisabled();
   });
 });

@@ -1,7 +1,7 @@
-import type { Skill, SkillImportPreview } from '@devdigest/shared';
+import type { Skill, SkillImportPreview, SkillVersion } from '@devdigest/shared';
 import { ConflictError } from '../../platform/errors.js';
 import type { CreateSkillWithEvidence, SkillImportInput, UpdateSkillInput } from './domain.js';
-import { isUntrustedSource, withTokenCount } from './helpers.js';
+import { isUntrustedSource, toSkillVersionDto, withTokenCount } from './helpers.js';
 import { parseSkillImport } from './import-parser.js';
 import type { SkillsServiceDeps } from './ports.js';
 
@@ -55,6 +55,25 @@ export class SkillsService {
     if (patch.name !== undefined) await this.assertNameFree(workspaceId, patch.name, id);
     const skill = await this.repo.update(workspaceId, id, patch);
     return skill && this.withTokens(skill);
+  }
+
+  /** Body history, newest first; undefined when the skill is not in the workspace. */
+  async listVersions(workspaceId: string, id: string): Promise<SkillVersion[] | undefined> {
+    const skill = await this.repo.getById(workspaceId, id);
+    if (!skill) return undefined;
+    const versions = (await this.repo.listVersions(workspaceId, id)) ?? [];
+    return versions.map((v) => toSkillVersionDto(v, skill, this.deps.countTokens));
+  }
+
+  /**
+   * Make an old body current again. History stays append-only: the old body is
+   * saved as a NEW version (current + 1). Restoring the body that is already
+   * current changes nothing. Undefined when the skill or version is missing.
+   */
+  async restoreVersion(workspaceId: string, id: string, version: number): Promise<Skill | undefined> {
+    const snapshot = await this.repo.getVersion(workspaceId, id, version);
+    if (!snapshot) return undefined;
+    return this.update(workspaceId, id, { body: snapshot.body });
   }
 
   async delete(workspaceId: string, id: string): Promise<boolean> {

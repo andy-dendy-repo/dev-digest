@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { Skill, SkillImportPreview } from '@devdigest/shared';
+import { Skill, SkillImportPreview, SkillVersion } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams, OkResponse } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
@@ -15,8 +15,18 @@ import { SkillsService } from './service.js';
  *   POST   /skills                 → create (manual, or a confirmed import)
  *   PUT    /skills/:id             → update / toggle enabled (body change → new version)
  *   DELETE /skills/:id             → delete (agent links cascade)
+ *   GET    /skills/:id/versions    → body history (newest first)
+ *   POST   /skills/:id/versions/:version/restore → old body saved as a new version
  *   POST   /skills/import/preview  → parse an uploaded .md / archive entries; stores nothing
  */
+/** Largest value of the int4 `skill_versions.version` column. */
+const MAX_VERSION = 2_147_483_647;
+
+/** `/skills/:id/versions/:version` — id is a uuid, version a positive int4. */
+const VersionParams = IdParams.extend({
+  version: z.coerce.number().int().positive().max(MAX_VERSION),
+});
+
 export default async function skillsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
@@ -65,6 +75,28 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
     if (!ok) throw new NotFoundError('Skill not found');
     return { ok: true as const };
   });
+
+  app.get(
+    '/skills/:id/versions',
+    { schema: { params: IdParams, response: { 200: z.array(SkillVersion) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const versions = await service.listVersions(workspaceId, req.params.id);
+      if (!versions) throw new NotFoundError('Skill not found');
+      return versions;
+    },
+  );
+
+  app.post(
+    '/skills/:id/versions/:version/restore',
+    { schema: { params: VersionParams, response: { 200: Skill } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      const skill = await service.restoreVersion(workspaceId, req.params.id, req.params.version);
+      if (!skill) throw new NotFoundError('Skill version not found');
+      return skill;
+    },
+  );
 
   app.post(
     '/skills/import/preview',

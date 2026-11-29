@@ -28,7 +28,7 @@ flowchart TD
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
   AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills)"]
-  SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview)"]
+  SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview · versions)"]
   CONV["/repos/:repoId/conventions<br/>extract · accept/reject · skill modal"] -->|"creates a skill"| SKILLS
   SETTINGS["/settings/:section<br/>API keys · models"]
 

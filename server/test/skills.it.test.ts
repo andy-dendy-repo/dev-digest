@@ -73,6 +73,35 @@ d('skills API', () => {
     await app.close();
   });
 
+  it('versions tab: lists body history newest first; restore writes a new version', async () => {
+    const app = await makeApp();
+    const s = (await app.inject({ method: 'POST', url: '/skills', payload: skill('versioned-skill') })).json();
+    await app.inject({ method: 'PUT', url: `/skills/${s.id}`, payload: { body: 'Second body.' } });
+    await app.inject({ method: 'PUT', url: `/skills/${s.id}`, payload: { body: 'Third body.' } });
+
+    const list = await app.inject({ method: 'GET', url: `/skills/${s.id}/versions` });
+    expect(list.statusCode).toBe(200);
+    const versions = list.json();
+    expect(versions.map((v: { version: number }) => v.version)).toEqual([3, 2, 1]);
+    expect(versions[2]).toMatchObject({ version: 1, body: '# versioned-skill\nRule body.' });
+    expect(typeof versions[0].created_at).toBe('string');
+    expect(versions[0].token_count).toBeGreaterThan(0);
+
+    const restored = await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/1/restore` });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json()).toMatchObject({ version: 4, body: '# versioned-skill\nRule body.' });
+    const after = (await app.inject({ method: 'GET', url: `/skills/${s.id}/versions` })).json();
+    expect(after.map((v: { version: number }) => v.version)).toEqual([4, 3, 2, 1]);
+
+    expect((await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/99/restore` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/0/restore` })).statusCode).toBe(422);
+    // Above the int4 column range: a validation error, never a DB error (500).
+    expect((await app.inject({ method: 'POST', url: `/skills/${s.id}/versions/9999999999/restore` })).statusCode).toBe(422);
+    const missing = '00000000-0000-4000-8000-000000000000';
+    expect((await app.inject({ method: 'GET', url: `/skills/${missing}/versions` })).statusCode).toBe(404);
+    await app.close();
+  });
+
   it('import preview stores nothing; a confirmed import is saved disabled', async () => {
     const app = await makeApp();
     const before = (await pg.handle.db.select().from(t.skills)).length;
@@ -174,6 +203,7 @@ d('skills API', () => {
     });
     expect(res.statusCode).toBe(422);
     expect((await app.inject({ method: 'GET', url: `/skills/${fskill!.id}` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `/skills/${fskill!.id}/versions` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: `/agents/${fagent!.id}/skills` })).statusCode).toBe(404);
     await app.close();
   });

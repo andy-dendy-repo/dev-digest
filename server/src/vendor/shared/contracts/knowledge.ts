@@ -161,6 +161,20 @@ export type CreateSkillRequest = z.infer<typeof CreateSkillRequest>;
 export const UpdateSkillRequest = CreateSkillRequest.omit({ source: true }).partial();
 export type UpdateSkillRequest = z.infer<typeof UpdateSkillRequest>;
 
+/**
+ * GET /skills/:id/versions — one immutable body snapshot, newest first. Every
+ * body change writes one; a restore writes a NEW version with the old body, so
+ * the history is append-only.
+ */
+export const SkillVersion = z.object({
+  version: z.number().int(),
+  body: z.string(),
+  created_at: z.string(),
+  // Tokens this version's block would add to a prompt (current name/description + this body).
+  token_count: z.number().int(),
+});
+export type SkillVersion = z.infer<typeof SkillVersion>;
+
 /** Max text entries / size accepted by the import preview. */
 export const SKILL_IMPORT_MAX_ENTRIES = 50;
 export const SKILL_IMPORT_MAX_ENTRY_CHARS = 262_144;

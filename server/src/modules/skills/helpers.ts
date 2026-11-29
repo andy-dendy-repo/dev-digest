@@ -1,4 +1,4 @@
-import type { Skill, SkillSource, SkillType } from '@devdigest/shared';
+import type { Skill, SkillSource, SkillType, SkillVersion } from '@devdigest/shared';
 import { formatSkillBlock } from '../../platform/prompt.js';
 
 /**
@@ -54,4 +54,21 @@ export function isUntrustedSource(source: SkillSource): boolean {
 /** Add `token_count` = tokens of the block the skill renders into a prompt. */
 export function withTokenCount(skill: Skill, countTokens: (text: string) => number): Skill {
   return { ...skill, token_count: countTokens(formatSkillBlock(skill)) };
+}
+
+/**
+ * A body snapshot as a DTO. Its token count uses the skill's CURRENT name and
+ * description with that version's body: what restoring it would put in a prompt.
+ */
+export function toSkillVersionDto(
+  v: { version: number; body: string; createdAt: Date },
+  skill: Skill,
+  countTokens: (text: string) => number,
+): SkillVersion {
+  return {
+    version: v.version,
+    body: v.body,
+    created_at: v.createdAt.toISOString(),
+    token_count: countTokens(formatSkillBlock({ ...skill, body: v.body })),
+  };
 }
