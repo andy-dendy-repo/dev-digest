@@ -8,6 +8,7 @@ is the single source of truth.
 
 ## Contents
 - [agent-prompts/](agent-prompts/README.md) — system prompts for the built-in reviewer agents and guidance on choosing a model
+- [m2-experiment.md](m2-experiment.md) — M2 live results: conventions extracted from this repo; API Contract Reviewer without vs with skills
 - Module-level docs: `server/docs/` · `client/docs/` · `reviewer-core/docs/` · `e2e/docs/`
 
 ## Layout

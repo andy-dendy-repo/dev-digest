@@ -1,5 +1,7 @@
 # Example skill archive: `flaky-test-patterns`
 
+> More examples: [`api-contract/`](api-contract/README.md) — the API Contract Reviewer's four skills (one imported).
+
 A ready-made skill to try the M2 **Import from file** flow
 ([spec](../../specs/M2-skills.md)). It is the fourth skill of the
 **Test Quality Reviewer**: the seed links three (`test-branch-coverage`,

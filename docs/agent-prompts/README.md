@@ -12,6 +12,9 @@ in the DB). The canonical, reviewable copies live next to this file:
 - [`test-quality-reviewer.md`](./test-quality-reviewer.md) — deliberately general; its
   detailed checklists live in the linked skills (`test-branch-coverage`,
   `test-corner-cases`, `test-mock-discipline`, seeded in `server/src/db/seed-skills.ts`)
+- [`api-contract-reviewer.md`](./api-contract-reviewer.md) — general too; created through the
+  UI (not seeded) with four skills from [`examples/skills/api-contract/`](../../examples/skills/api-contract/README.md)
+  (`breaking-change`, `response-schema`, `semver-discipline`, and `deprecation-policy` via import)
 
 > The DB is the source of truth at run time. These files are the human-readable
 > originals — when you change a prompt, edit the file here **and** push it to the

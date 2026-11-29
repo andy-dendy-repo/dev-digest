@@ -1,5 +1,5 @@
 # M2 — Conventions extractor
-**Status:** in progress
+**Status:** done (pending review)
 **Affected modules:** server · client · e2e · docs
 
 ## Goal
@@ -71,26 +71,26 @@ from `accepted`, which is then dropped), `created_at`, `evidence_start_line`,
 
 ## Acceptance criteria
 P1:
-- [ ] Running extraction shows the found conventions on the page.
-- [ ] Each convention can be accepted or rejected.
-- [ ] A skill is created from the accepted conventions; rejected ones are not in it.
-- [ ] The skill can be linked to an agent and a review run with it.
+- [x] Running extraction shows the found conventions on the page.
+- [x] Each convention can be accepted or rejected.
+- [x] A skill is created from the accepted conventions; rejected ones are not in it.
+- [x] The skill can be linked to an agent and a review run with it.
 
 P2:
-- [ ] Each convention has evidence from real code (file + fragment); the evidence links to the file on GitHub.
-- [ ] Candidates without evidence are dropped by code, without a model call.
-- [ ] Files are picked by code via `getConventionSamples()`; the model is called once per run.
-- [ ] Convention text and the skill (name, description, body) are editable before saving.
-- [ ] The skill is stored as `convention` / `extracted`; it is visible in the trace's skills block.
-- [ ] Server covered by a test with the LLM mock; `pnpm test` and `pnpm typecheck` green.
-- [ ] API Contract Reviewer exists with 4 skills; the PR describes the without/with-skills result.
+- [x] Each convention has evidence from real code (file + fragment); the evidence links to the file on GitHub.
+- [x] Candidates without evidence are dropped by code, without a model call.
+- [x] Files are picked by code via `getConventionSamples()`; the model is called once per run.
+- [x] Convention text and the skill (name, description, body) are editable before saving.
+- [x] The skill is stored as `convention` / `extracted`; it is visible in the trace's skills block.
+- [x] Server covered by a test with the LLM mock; `pnpm test` and `pnpm typecheck` green.
+- [x] API Contract Reviewer exists with 4 skills; the PR describes the without/with-skills result.
 
 P3:
-- [ ] Several skills can be built from accepted conventions.
-- [ ] At least one API Contract Reviewer skill was imported.
-- [ ] Re-scan does not duplicate accepted conventions.
-- [ ] Empty state before the first run and a clear error when a run fails.
-- [ ] Page texts come from `client/messages/en/conventions.json`; e2e flow `10-conventions` passes.
+- [x] Several skills can be built from accepted conventions.
+- [x] At least one API Contract Reviewer skill was imported.
+- [x] Re-scan does not duplicate accepted conventions.
+- [x] Empty state before the first run and a clear error when a run fails.
+- [x] Page texts come from `client/messages/en/conventions.json`; e2e flow `10-conventions` passes.
 
 ## Notes
 - Implementation plan: [M2-conventions.plan.md](M2-conventions.plan.md)
