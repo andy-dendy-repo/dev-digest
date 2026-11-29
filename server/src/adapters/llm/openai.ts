@@ -11,7 +11,6 @@ import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { LlmTimeoutError, StructuredOutputError } from '@devdigest/reviewer-core';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
-import { ExternalServiceError } from '../../platform/errors.js';
 
 /** Re-throws the SDK's own timeout/abort as the typed, provider-neutral error. */
 function rethrowTimeout(err: unknown): never {
@@ -142,7 +141,7 @@ export class OpenAIProvider implements LLMProvider {
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }
 
-    throw new StructuredOutputError('OpenAI structured output failed schema validation', );
+    throw new StructuredOutputError('OpenAI structured output failed schema validation', { raw: lastRaw });
   }
 
   async embed(texts: string[]): Promise<number[][]> {

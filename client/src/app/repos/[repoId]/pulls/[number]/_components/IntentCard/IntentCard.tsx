@@ -7,13 +7,12 @@ import { useTranslations } from "next-intl";
 import { Button, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { IntentFailureReason } from "@devdigest/shared";
 import { usePrIntent, useRederiveIntent } from "@/lib/hooks/intent";
+import { SETTINGS_HREF } from "@/lib/routes";
 import { usePrContext } from "../pr-context";
 import { ReadyBody } from "./ReadyBody";
 import { FAILURE_MESSAGE_KEY } from "./constants";
 import { intentViewState } from "./helpers";
 import { s } from "./styles";
-
-const SETTINGS_HREF = "/settings/api-keys";
 
 function FailureMessage({ reason }: { reason: IntentFailureReason }) {
   const t = useTranslations("prReview");

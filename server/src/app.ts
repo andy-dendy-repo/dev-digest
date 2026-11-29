@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { loadConfig, type AppConfig } from './platform/config.js';
 import { createDb, type Db } from './db/client.js';
 import { Container, type ContainerOverrides } from './platform/container.js';
+import { StructuredOutputError, LlmTimeoutError } from '@devdigest/reviewer-core';
 import { AppError } from './platform/errors.js';
 import { isAllowedHost, isAllowedOrigin } from './platform/local-only.js';
 import { modules } from './modules/index.js';
@@ -171,6 +172,22 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     if (err instanceof AppError) {
       reply.status(err.statusCode).send({
         error: { code: err.code, message: err.message, details: err.details },
+      });
+      return;
+    }
+    // LLM adapter failures (plain Errors from reviewer-core): same 502 envelope as
+    // ExternalServiceError. The raw model output goes to the log only, capped.
+    if (err instanceof StructuredOutputError || err instanceof LlmTimeoutError) {
+      const raw = err instanceof StructuredOutputError ? err.raw?.slice(0, 2000) : undefined;
+      app.log.error({ err, raw }, 'LLM call failed');
+      reply.status(502).send({
+        error: {
+          code: 'external_service_error',
+          message:
+            err instanceof LlmTimeoutError
+              ? 'The LLM provider did not respond in time'
+              : 'The LLM provider returned an unusable response',
+        },
       });
       return;
     }

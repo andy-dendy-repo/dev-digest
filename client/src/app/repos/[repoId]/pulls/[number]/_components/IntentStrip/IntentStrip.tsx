@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
-import { withSearchParam } from "@/lib/search-params";
+import { withSearchParam } from "../search-params";
 import { usePrIntent } from "@/lib/hooks/intent";
 import { usePrContext } from "../pr-context";
 import { CONFIDENCE_COLOR } from "../intent-confidence";

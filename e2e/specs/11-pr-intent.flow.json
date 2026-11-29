@@ -1,0 +1,23 @@
+{
+  "name": "PR #483 shows its seeded intent, sources, missing context and an out-of-scope finding",
+  "description": "From the PR list open PR #483 (seeded by server/src/db/seed-intent.ts) and confirm the M3 intent layer renders from the seeded pr_intent row, with no model call: the derived intent sentence, the linked spec path with its 'read' status, the Missing context entry for the auth-gated Notion page ('requires auth'), and, on the Agent runs tab, the seeded CRITICAL finding flagged 'Outside PR scope'. Section labels (INTENT, SOURCES, MISSING CONTEXT) are CSS-uppercased, so the flow waits on the data strings instead. Read-only seeded data. Assumes a freshly-seeded DB (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--text", "Add per-tenant rate-limit overrides"], "label": "seeded PR #483 row has loaded" },
+    { "cmd": ["find", "text", "Add per-tenant rate-limit overrides", "click"], "label": "open the PR #483 row" },
+    { "cmd": ["wait", "--url", "/pulls/483"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
+    {
+      "cmd": ["wait", "--text", "Let support configure a per-tenant rate-limit override that replaces the global limit."],
+      "label": "the seeded intent sentence renders in the intent card"
+    },
+    { "cmd": ["wait", "--text", "specs/rate-limit-overrides.md"], "label": "the linked spec is listed as a source" },
+    { "cmd": ["wait", "--text", "read"], "label": "the spec source shows its 'read' status" },
+    { "cmd": ["wait", "--text", "requires auth"], "label": "Missing context explains why the Notion page was not read" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Agent runs"], "label": "switch to the Agent runs tab" },
+    { "cmd": ["wait", "--url", "tab=findings"], "label": "findings tab is active in the URL" },
+    { "cmd": ["wait", "--text", "Session cookie no longer marked Secure"], "label": "the seeded CRITICAL finding is visible" },
+    { "cmd": ["wait", "--text", "Outside PR scope"], "label": "the finding carries the out-of-scope badge" }
+  ]
+}

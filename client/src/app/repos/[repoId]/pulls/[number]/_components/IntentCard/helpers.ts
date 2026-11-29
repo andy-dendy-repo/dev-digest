@@ -43,7 +43,22 @@ export function sourceHref(
   return /^https?:\/\//i.test(source.ref) ? source.ref : null;
 }
 
-const READ_KINDS: ReadonlySet<IntentSource["kind"]> = new Set(["issue", "pull", "repo_doc", "changed_doc", "github_doc", "gist", "web_doc"]);
+/** Kinds whose text the model actually read (title/description/files are the PR itself). Exhaustive: a new kind must be classified. */
+const READS_EXTERNAL_TEXT = {
+  title: false,
+  description: false,
+  files: false,
+  issue: true,
+  pull: true,
+  repo_doc: true,
+  changed_doc: true,
+  github_doc: true,
+  gist: true,
+  web_doc: true,
+} as const satisfies Record<IntentSource["kind"], boolean>;
+const READ_KINDS: ReadonlySet<IntentSource["kind"]> = new Set(
+  (Object.keys(READS_EXTERNAL_TEXT) as IntentSource["kind"][]).filter((k) => READS_EXTERNAL_TEXT[k]),
+);
 
 /** No description and no readable ticket/plan: the intent comes from the title and changed files only. */
 export function isTitleOnly(prBody: string | null | undefined, record: PrIntentRecord): boolean {

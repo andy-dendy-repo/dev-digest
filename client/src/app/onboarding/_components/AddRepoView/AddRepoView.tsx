@@ -10,9 +10,8 @@ import { useTranslations } from "next-intl";
 import { Button, Icon, IconBtn, Kbd, TextInput, FormField } from "@devdigest/ui";
 import { useAddRepo } from "@/lib/hooks/repos";
 import { ApiError } from "@/lib/api";
+import { SETTINGS_HREF } from "@/lib/routes";
 import { s } from "./styles";
-
-const SETTINGS_HREF = "/settings/api-keys";
 
 export function AddRepoView() {
   const t = useTranslations("onboarding");

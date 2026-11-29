@@ -157,7 +157,7 @@ export class AnthropicProvider implements LLMProvider {
       });
     }
 
-    throw new StructuredOutputError('Anthropic structured output failed schema validation', );
+    throw new StructuredOutputError('Anthropic structured output failed schema validation', { raw: lastRaw });
   }
 
   async embed(): Promise<number[][]> {

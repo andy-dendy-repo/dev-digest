@@ -67,7 +67,7 @@ export interface IntentStore {
   /** Upsert on `pr_id`. */
   saveReady(record: PrIntentRecord): Promise<void>;
   /** Upsert on `pr_id`; `error` holds an `IntentFailureReason` code. */
-  saveFailed(row: { prId: string; headSha: string; provider: string; model: string; error: string }): Promise<void>;
+  saveFailed(row: { prId: string; headSha: string; provider: string; model: string; error: IntentFailureReason }): Promise<void>;
 }
 
 export interface IntentServiceDeps {

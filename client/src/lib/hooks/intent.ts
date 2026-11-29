@@ -30,7 +30,6 @@ export function useRederiveIntent() {
     mutationFn: (prId: string) => api.post<PrIntentResponse>(`/pulls/${prId}/intent`, {}),
     onSuccess: (body, prId) => {
       qc.setQueryData(intentKeys.byPr(prId), body);
-      qc.invalidateQueries({ queryKey: intentKeys.byPr(prId) });
     },
   });
 }
