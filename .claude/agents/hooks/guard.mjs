@@ -16,7 +16,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const MODULES = ["client", "server", "reviewer-core", "e2e"];
 
-/** Repo root for a hook call: nearest ancestor of cwd that holds this guard (works in git worktrees). */
+/**
+ * Repo root for a path: a git worktree under <ROOT>/.claude/worktrees/<id>/ (where Agent
+ * `isolation: "worktree"` puts them — they may lack this guard if cut from main) is its own root;
+ * otherwise the nearest ancestor holding this guard (worktrees elsewhere), else ROOT.
+ */
+export function rootFor(p) {
+  const abs = resolve(p || ROOT);
+  const m = relative(ROOT, abs).split(sep).join("/").match(/^\.claude\/worktrees\/[^/]+(?=\/|$)/);
+  return m ? resolve(ROOT, m[0]) : findRoot(abs);
+}
+
 export function findRoot(start) {
   for (let d = resolve(start || ROOT); ; d = dirname(d)) {
     if (existsSync(resolve(d, ".claude/agents/hooks/guard.mjs"))) return d;
@@ -149,7 +159,7 @@ function moduleOf(dir, root) {
 }
 
 /** Returns null when the Bash command is allowed for the profile, else a reason. */
-export function checkBash(command, { profile, cwd = ROOT, root = findRoot(cwd) } = {}) {
+export function checkBash(command, { profile, cwd = ROOT, root = rootFor(cwd) } = {}) {
   if (profile !== "readonly-bash" && profile !== "test-bash") return `unknown profile "${profile}"`;
   if (typeof command !== "string" || !command.trim()) return "empty command";
   const t = tokenize(command);
@@ -209,11 +219,12 @@ export const PATH_PROFILES = {
 };
 
 /** Returns null when filePath may be written under the profile, else a reason. */
-export function checkPath(filePath, profile, { root = ROOT } = {}) {
+export function checkPath(filePath, profile, { root } = {}) {
   const p = PATH_PROFILES[profile];
   if (!p) return `unknown profile "${profile}"`;
   if (typeof filePath !== "string" || !filePath) return "no file_path";
-  const abs = isAbsolute(filePath) ? resolve(filePath) : resolve(root, filePath);
+  const abs = isAbsolute(filePath) ? resolve(filePath) : resolve(root ?? ROOT, filePath);
+  root ??= rootFor(abs);
   const rel = relative(root, abs).split(sep).join("/");
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) return `${filePath} is outside the repository`;
   const ok = p.include.some((g) => globToRegExp(g).test(rel)) && !p.exclude.some((g) => globToRegExp(g).test(rel));
@@ -235,7 +246,7 @@ function main() {
   }
   try {
     if (profile in PATH_PROFILES) {
-      const reason = checkPath(input?.tool_input?.file_path ?? input?.tool_input?.notebook_path, profile, { root: findRoot(input?.cwd) });
+      const reason = checkPath(input?.tool_input?.file_path ?? input?.tool_input?.notebook_path, profile);
       if (reason) block(`${reason}. Report what you need written instead of working around this.`);
     } else {
       const reason = checkBash(input?.tool_input?.command, { profile, cwd: input?.cwd || ROOT });

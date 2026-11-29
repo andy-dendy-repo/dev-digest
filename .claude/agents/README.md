@@ -2,7 +2,8 @@
 
 Project subagents for Claude Code. Each file here is one agent: its frontmatter sets the model and
 permissions, its body holds the prompt. This README is the map; the rules live in the agent files.
-Claude Code picks up a new or edited file here within seconds, without a restart.
+Agent files are loaded at session start: after adding or editing one here, restart the session
+(the Agent tool reports "Agent type '<name>' not found" until then).
 
 ## Flow
 ```
@@ -77,8 +78,9 @@ instead of editing `INSIGHTS.md`). That override is prompt-level, not enforced.
 
 Frontmatter hooks run only while that subagent is active [H1]; the project-level gate in
 `.claude/settings.json` runs as well, so PreToolUse hooks exist at two levels. `guard.mjs` is
-fail-closed (unknown profile, unreadable payload or missing skill-map → block), finds the repo root
-from the agent's cwd (works in git worktrees), and rejects every shell construct except one
+fail-closed (unknown profile, unreadable payload or missing skill-map → block), treats
+`.claude/worktrees/<id>/` as its own repo root (Agent `isolation: "worktree"` checkouts are cut from
+`main`, so they may not even contain the guard), and rejects every shell construct except one
 `cd <module> && ` prefix: no pipes, redirects, `;`, `$`, backticks, `--fix`, `-u`, installs.
 Tests: `node --test .claude/agents/hooks/*.test.mjs` (Node 25 doesn't accept the directory form).
 

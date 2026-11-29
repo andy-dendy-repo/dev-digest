@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkBash, checkPath, findRoot, tokenize, ROOT } from "./guard.mjs";
+import { checkBash, checkPath, findRoot, rootFor, tokenize, ROOT } from "./guard.mjs";
 
 const DEPCRUISE =
   "pnpm exec depcruise src ../reviewer-core/src --config ../.claude/skills/onion-architecture/assets/depcruise.cjs --ignore-known ../.claude/skills/onion-architecture/assets/known-violations.json";
@@ -175,4 +175,22 @@ test("findRoot: a git worktree (another copy of the repo) is its own root", () =
   assert.equal(checkBash("cd client && pnpm test", { profile: "readonly-bash", cwd: wt }), null);
   assert.equal(checkBash(`node ${wt}/.claude/agents/hooks/mutate.mjs --file x --line 1 --from a --to b -- pnpm test`, { profile: "test-bash", cwd: wt }), null);
   rmSync(wt, { recursive: true });
+});
+
+test("worktrees under .claude/worktrees/<id>/ are their own root, even without a guard copy", () => {
+  const wt = join(ROOT, ".claude/worktrees/guard-test-fake");
+  mkdirSync(join(wt, "client"), { recursive: true });
+  try {
+    assert.equal(rootFor(join(wt, "server/docs/architecture.md")), wt);
+    assert.equal(rootFor(join(ROOT, "server/docs/architecture.md")), ROOT);
+    assert.equal(checkPath(join(wt, "server/docs/architecture.md"), "doc-paths"), null);
+    assert.equal(typeof checkPath(join(wt, "docs/agent-prompts/README.md"), "doc-paths"), "string");
+    assert.equal(checkPath(join(wt, "client/src/lib/a.test.ts"), "test-paths"), null);
+    assert.equal(typeof checkPath(join(wt, "client/src/lib/a.ts"), "test-paths"), "string");
+    assert.equal(typeof checkPath(join(ROOT, ".claude/worktrees/x.md"), "doc-paths"), "string");
+    assert.equal(checkBash("cd client && pnpm test", { profile: "readonly-bash", cwd: wt }), null);
+    assert.equal(typeof checkBash("cd ../.. && ls", { profile: "readonly-bash", cwd: wt }), "string");
+  } finally {
+    rmSync(wt, { recursive: true });
+  }
 });
