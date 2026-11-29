@@ -4,4 +4,5 @@ import type { IconName } from "@devdigest/ui";
 export const TABS: readonly { key: string; labelKey: string; icon: IconName }[] = [
   { key: "config", labelKey: "detail.tabs.config", icon: "Settings" },
   { key: "preview", labelKey: "detail.tabs.preview", icon: "Eye" },
+  { key: "versions", labelKey: "detail.tabs.versions", icon: "History" },
 ];

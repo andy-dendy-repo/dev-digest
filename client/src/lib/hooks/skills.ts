@@ -8,6 +8,7 @@ import type {
   Skill,
   SkillImportPreview,
   SkillImportRequest,
+  SkillVersion,
   UpdateSkillRequest,
 } from "@devdigest/shared";
 import { agentKeys } from "./agents";
@@ -16,6 +17,7 @@ export const skillKeys = {
   all: ["skills"] as const,
   list: () => [...skillKeys.all, "list"] as const,
   detail: (id: string) => [...skillKeys.all, "detail", id] as const,
+  versions: (id: string) => [...skillKeys.all, "versions", id] as const,
 };
 
 export const skillsOptions = () =>
@@ -30,12 +32,23 @@ export const skillOptions = (id: string) =>
     queryFn: () => api.get<Skill>(`/skills/${id}`),
   });
 
+/** Body history of a skill, newest first. */
+export const skillVersionsOptions = (id: string) =>
+  queryOptions({
+    queryKey: skillKeys.versions(id),
+    queryFn: () => api.get<SkillVersion[]>(`/skills/${id}/versions`),
+  });
+
 export function useSkills() {
   return useQuery(skillsOptions());
 }
 
 export function useSkill(id: string | null | undefined) {
   return useQuery({ ...skillOptions(id ?? ""), enabled: !!id });
+}
+
+export function useSkillVersions(id: string) {
+  return useQuery(skillVersionsOptions(id));
 }
 
 /**
@@ -72,6 +85,23 @@ export function useUpdateSkill() {
     mutationFn: ({ id, patch }: UpdateSkillInput) => api.put<Skill>(`/skills/${id}`, patch),
     onSuccess: (data) => {
       qc.setQueryData(skillKeys.detail(data.id), data);
+      // A body change wrote a new version.
+      qc.invalidateQueries({ queryKey: skillKeys.versions(data.id) });
+      invalidate();
+    },
+  });
+}
+
+/** Make an old body current again; the server saves it as a NEW version. */
+export function useRestoreSkillVersion() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateSkillConsumers();
+  return useMutation({
+    mutationFn: ({ id, version }: { id: string; version: number }) =>
+      api.post<Skill>(`/skills/${id}/versions/${version}/restore`),
+    onSuccess: (data) => {
+      qc.setQueryData(skillKeys.detail(data.id), data);
+      qc.invalidateQueries({ queryKey: skillKeys.versions(data.id) });
       invalidate();
     },
   });

@@ -58,7 +58,8 @@
     "add": "Add",
     "tabs": {
       "config": "Config",
-      "preview": "Preview"
+      "preview": "Preview",
+      "versions": "Versions"
     },
     "version": "v{version}",
     "tokens": "{count} tokens",
@@ -120,5 +121,24 @@
     "saving": "Saving…",
     "back": "Choose another file",
     "success": "Imported \"{name}\". It stays disabled until you enable it."
+  },
+  "versions": {
+    "title": "Version history",
+    "subtitle": "Every saved change to the body is a new version. Restoring saves the old text as a new version, so nothing is lost.",
+    "loadError": "Could not load the versions of this skill.",
+    "empty": "No versions yet.",
+    "listLabel": "Versions",
+    "current": "current",
+    "tokens": "{count} tokens",
+    "changes": "Changes",
+    "fullText": "Full text",
+    "comparedTo": "Compared with v{version}",
+    "firstVersion": "First version: every line is new.",
+    "restore": "Restore v{version}",
+    "restoring": "Restoring…",
+    "isCurrent": "This is the current text.",
+    "confirmRestore": "Restore v{version}? Its text is saved as v{next}, and agents use it from their next run.",
+    "confirmDiscard": "Unsaved edits in Config will be discarded.",
+    "restoredToast": "Restored v{version} as v{next}"
   }
 }

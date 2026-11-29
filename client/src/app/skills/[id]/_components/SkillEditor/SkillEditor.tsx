@@ -1,6 +1,7 @@
 /* SkillEditor — header (name, type, version, tokens, global enabled switch) +
-   Config / Preview tabs over one draft, so switching tabs keeps unsaved edits
-   and Preview shows them. The parent remounts it per skill version. */
+   Config / Preview / Versions tabs over one draft, so switching tabs keeps
+   unsaved edits and Preview shows them. The parent remounts it per skill version
+   (a save or a restore). */
 "use client";
 
 import React from "react";
@@ -12,8 +13,9 @@ import { useUpdateSkill } from "@/lib/hooks/skills";
 import { useConfirmEnable } from "@/app/skills/_components/SkillCard";
 import { ConfigTab } from "./_components/ConfigTab";
 import { PreviewTab } from "./_components/PreviewTab";
+import { VersionsTab } from "./_components/VersionsTab";
 import { TABS } from "./constants";
-import { draftOf, type SkillDraft } from "./helpers";
+import { changedFields, draftOf, type SkillDraft } from "./helpers";
 import { s } from "./styles";
 
 export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; onTab: (t: string) => void }) {
@@ -54,6 +56,8 @@ export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; 
       <div style={s.body}>
         {tab === "preview" ? (
           <PreviewTab body={draft.body} />
+        ) : tab === "versions" ? (
+          <VersionsTab skill={skill} dirty={Object.keys(changedFields(skill, draft)).length > 0} />
         ) : (
           <ConfigTab skill={skill} draft={draft} onChange={setDraft} />
         )}
