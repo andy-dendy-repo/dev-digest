@@ -15,6 +15,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-26 — Symlinking `node_modules` into a git worktree is not ignored.** Remove a `server/node_modules` / `reviewer-core/node_modules` symlink before `git add` in a `.claude/worktrees/*` checkout, because `.gitignore`'s `node_modules/` (trailing slash) matches directories only, so the symlink shows as untracked and `git add -A` would commit it. (`.gitignore`)
 - **2026-11-27 — `server/tsconfig.test.json` is not on `main` yet.** Fall back to `tsc --noEmit -p tsconfig.json` in any script that type-checks `server/` from a branch cut off `main`, because `-p tsconfig.test.json` fails there with `TS5058: The specified path does not exist`. (`.claude/skills/pr-self-review/skill-map.json`)
 - **2026-11-27 — A blocked `gh pr create` cancels the whole Bash call.** Don't chain `git checkout …` (or anything else) with `gh pr create` in one command, because the pr-self-review `PreToolUse` hook rejects the entire call, so the checkout silently never happens and later commands run on the wrong branch. For stacked PRs run the review with `--base <parent branch>`: the gate reads `baseRef` from the verdict. (`.claude/skills/pr-self-review/scripts/gate.mjs`)
+- **2026-11-29 — Agent `isolation: "worktree"` checkouts have no `node_modules`.** Run the read-only subagents (plan-verifier, architecture-reviewer) and test-writer in the main checkout, and use a worktree only for agents that need no deps (doc-writer), because `node_modules` is gitignored, so depcruise/vitest can't run there and `guard.mjs` blocks `pnpm install`/`npm ci`. (`.claude/agents/hooks/guard.mjs`)
+- **2026-11-29 — Agent `isolation: "worktree"` is cut from `main`, not the current branch.** Don't expect branch-only files (new agents, hooks, specs) inside `.claude/worktrees/agent-<id>/`, because the worktree was created at 602ae7d (main) while HEAD was `feat/subagents`; the frontmatter hook still runs the main checkout's `guard.mjs` via `$CLAUDE_PROJECT_DIR`, so `rootFor()` treats `.claude/worktrees/<id>/` as the root (before that fix every doc-writer write there was blocked). (`.claude/agents/hooks/guard.mjs`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -26,6 +28,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-26 — dependency-cruiser 17 under pnpm needs `preserveSymlinks: true` for a stable baseline.** Keep it set in the onion layer-check config, because otherwise packages resolve to `node_modules/.pnpm/<pkg>@<ver>/…` and every version bump invalidates `known-violations.json`. (`.claude/skills/onion-architecture/assets/depcruise.cjs`)
 - **2026-11-26 — dependency-cruiser path rules only see resolved package paths.** Keep the `resolvable` (`couldNotResolve`) rule and run the layer check only with deps installed, because without `node_modules` an import stays a bare `drizzle-orm` and every `node_modules/<pkg>/` rule silently passes. (`.claude/skills/onion-architecture/assets/depcruise.cjs`)
 - **2026-11-27 — dependency-cruiser 17 `err` output is line-less.** Parse `^\s*(error|warn) <rule>: <from> → <to>` and resolve paths against the run directory (`server/`, so reviewer-core shows as `../reviewer-core/src/…`); the exit code equals the error count (53 without the baseline), not 1, and there are no line numbers. (`.claude/skills/pr-self-review/scripts/checks.mjs`)
+- **2026-11-29 — Node 25 `node --test <dir>` fails.** Pass a glob (`node --test .claude/agents/hooks/*.test.mjs`), because the directory form errors with `Cannot find module '<dir>'` instead of discovering tests. (Node v25.1.0)
+- **2026-11-29 — PyYAML is only in `/usr/bin/python3` (3.9.6).** Use it for one-off frontmatter checks (`yaml.safe_load`), because `/opt/homebrew/bin/python3` (3.14) has no `yaml` module; the 3.14 note above is about skill-creator only. (`.claude/agents/*.md`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -52,6 +56,9 @@ Added `.claude/skills/pr-self-review/` and a project `.claude/settings.json` `Pr
 Not done: a GitHub-side gate (status check or CI). The user chose a local-only gate.
 ### 2026-11-28 — M2 conventions extractor + API Contract Reviewer
 Stacked PRs spec → server → UI → seed/e2e → agent docs. API Contract Reviewer (4 skills, one imported) on demo PR #26 (`demo/skills-api-contract`), n=3 per arm: skills added the path-param rename 3/3 (0/3 without), +27% cost. Results in `docs/m2-experiment.md`.
+### 2026-11-29 — test-writer, architecture-reviewer, plan-verifier, doc-writer
+Added four subagents on `feat/subagents` (PR #42) from a planner plan plus 3 parallel external researches; sources in `.claude/agents/README.md`. Write limits are enforced by subagent-scoped `hooks: PreToolUse` → `.claude/agents/hooks/guard.mjs` (profiles readonly-bash, test-bash, test-paths, doc-paths), with `mutate.mjs` for one-mutation checks; 15 node tests.
+Not done: live smoke runs of the four agents (they need a session restart to appear in the Agent tool).
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
