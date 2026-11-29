@@ -196,6 +196,9 @@
     },
     "sources": "Sources",
     "missing": "Missing context",
+    "missingItem": "{ref} — {reason}",
+    "loadFailed": "Couldn't load the intent",
+    "retry": "Retry",
     "sourceKind": {
       "title": "PR title",
       "description": "Description",

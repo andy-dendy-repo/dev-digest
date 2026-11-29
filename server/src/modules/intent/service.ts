@@ -7,8 +7,7 @@ import type {
   PrIntentResponse,
   Provider,
 } from '@devdigest/shared';
-import { ZodError } from 'zod';
-import { buildIntentPrompt, deriveIntent, type ReviewIntent } from '@devdigest/reviewer-core';
+import { buildIntentPrompt, deriveIntent, LlmTimeoutError, StructuredOutputError, type ReviewIntent } from '@devdigest/reviewer-core';
 import { defaultFeatureModel, resolveFeatureModel } from '../settings/feature-models.js';
 import { ConfigError, ExternalServiceError, NotFoundError } from '../../platform/errors.js';
 import { TimeoutError } from '../../platform/resilience.js';
@@ -34,8 +33,9 @@ const DERIVING: PrIntentResponse = { status: 'deriving', intent: null };
 
 /** The classifier call failed (as opposed to loading/resolving/storing); keeps the original on `cause`. */
 class ClassifierCallError extends Error {
-  constructor(readonly cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause));
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'ClassifierCallError';
   }
 }
 
@@ -53,12 +53,11 @@ function safeLogText(err: unknown): string {
 /** Maps a caught error to the fixed code the API exposes. */
 function failureReason(err: unknown): IntentFailureReason {
   if (err instanceof ClassifierCallError) {
-    // Classifier phase only: adapters throw ExternalServiceError for bad model output too.
+    // Classifier phase only: the phase decides, not the class (an adapter's ExternalServiceError is a provider error here).
     const inner = err.cause;
-    const msg = inner instanceof Error ? inner.message : String(inner);
     if (inner instanceof ConfigError) return 'no_provider_key';
-    if (inner instanceof TimeoutError || /timed? ?out/i.test(msg)) return 'timeout';
-    if (inner instanceof ZodError || /schema validation|no choices|invalid json/i.test(msg)) return 'invalid_output';
+    if (inner instanceof StructuredOutputError) return 'invalid_output';
+    if (inner instanceof TimeoutError || inner instanceof LlmTimeoutError) return 'timeout';
     return 'provider_error';
   }
   // Preparation/store phase. Resolvers already turn per-source GitHub failures (incl. "not

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge, MonoLink, SectionLabel } from "@devdigest/ui";
 import type { IntentSource, MissingContext } from "@devdigest/shared";
 import { sourceHref } from "./helpers";
+import { SOURCE_KIND_KEY, SOURCE_STATUS_KEY } from "./constants";
 import { s } from "./styles";
 
 const STATUS_COLOR: Record<IntentSource["status"], { color: string; bg: string }> = {
@@ -37,10 +38,10 @@ export function IntentSources({
               const c = STATUS_COLOR[src.status];
               return (
                 <li key={src.id} style={s.sourceRow}>
-                  <span style={s.sourceKind}>{t(`intent.sourceKind.${src.kind}`)}</span>
+                  <span style={s.sourceKind}>{t(SOURCE_KIND_KEY[src.kind])}</span>
                   {href ? <MonoLink href={href}>{label}</MonoLink> : <span className="mono">{label}</span>}
                   <Badge color={c.color} bg={c.bg}>
-                    {t(`intent.sourceStatus.${src.status}`)}
+                    {t(SOURCE_STATUS_KEY[src.status])}
                   </Badge>
                   {src.status === "unavailable" && src.reason && <span style={s.muted}>{src.reason}</span>}
                 </li>
@@ -55,7 +56,7 @@ export function IntentSources({
           <ul style={s.list}>
             {missing.map((m) => (
               <li key={`${m.ref}|${m.reason}`} style={s.missingRow}>
-                <span className="mono">{m.ref}</span> <span style={s.muted}>— {m.reason}</span>
+                {t("intent.missingItem", { ref: m.ref, reason: m.reason })}
               </li>
             ))}
           </ul>

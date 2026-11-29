@@ -36,6 +36,9 @@ export {
   type ParseResult,
 } from './llm/structured.js';
 
+// Typed LLM failures: unusable structured output, request timeout.
+export { StructuredOutputError, LlmTimeoutError } from './llm/errors.js';
+
 // Map-reduce helpers (reduce partials, slice a file's diff).
 export { reduceReviews, sliceDiff } from './review/reduce.js';
 

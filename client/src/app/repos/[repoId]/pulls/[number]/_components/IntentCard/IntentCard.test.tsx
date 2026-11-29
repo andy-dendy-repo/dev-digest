@@ -9,9 +9,11 @@ const h = vi.hoisted(() => ({
   response: undefined as unknown,
   mutate: vi.fn(),
   pending: false,
+  isError: false,
+  refetch: vi.fn(),
 }));
 vi.mock("@/lib/hooks/intent", () => ({
-  usePrIntent: () => ({ data: h.response }),
+  usePrIntent: () => ({ data: h.response, isError: h.isError, refetch: h.refetch }),
   useRederiveIntent: () => ({ mutate: h.mutate, isPending: h.pending }),
 }));
 
@@ -29,6 +31,7 @@ function renderCard(response: PrIntentResponse | undefined, prBody: string | nul
 beforeEach(() => {
   vi.clearAllMocks();
   h.pending = false;
+  h.isError = false;
 });
 
 describe("IntentCard", () => {
@@ -86,5 +89,37 @@ describe("IntentCard", () => {
     expect(screen.getByRole("status", { name: "Deriving intent…" })).toBeInTheDocument();
     expect(screen.queryByText("In scope")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Re-derive" })).not.toBeInTheDocument();
+  });
+
+  it("a failed first load shows the load error with Retry that refetches, and no skeleton", async () => {
+    h.isError = true;
+    const { user } = renderCard(undefined);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load the intent");
+    expect(screen.queryByRole("status", { name: "Deriving intent…" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(h.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-derive passes the PR id to the mutation", async () => {
+    const { user } = renderCard({ status: "ready", intent: intentRecord() });
+    await user.click(screen.getByRole("button", { name: "Re-derive" }));
+    expect(h.mutate).toHaveBeenCalledWith("pr-1");
+  });
+
+  it("renders a scope line the model repeated twice, without React key warnings", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      renderCard({
+        status: "ready",
+        intent: intentRecord({ in_scope: ["Rate limiting", "Rate limiting"], out_of_scope: ["Billing", "Billing"] }),
+      });
+      expect(screen.getAllByText("Rate limiting")).toHaveLength(2);
+      expect(screen.getAllByText("Billing")).toHaveLength(2);
+      const keyWarnings = spy.mock.calls.filter((c) => String(c[0]).includes("same key"));
+      expect(keyWarnings).toHaveLength(0);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

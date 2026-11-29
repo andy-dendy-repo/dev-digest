@@ -23,13 +23,12 @@ export function usePrIntent(prId: string | null | undefined) {
   return useQuery({ ...prIntentOptions(prId ?? ""), enabled: !!prId });
 }
 
-/** Starts a derivation (202 → `deriving`); the poll then picks up the result. */
-export function useRederiveIntent(prId: string | null | undefined) {
+/** Starts a derivation (202 → `deriving`); the poll then picks up the result. The PR id is passed at call time. */
+export function useRederiveIntent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<PrIntentResponse>(`/pulls/${prId}/intent`, {}),
-    onSuccess: (body) => {
-      if (!prId) return;
+    mutationFn: (prId: string) => api.post<PrIntentResponse>(`/pulls/${prId}/intent`, {}),
+    onSuccess: (body, prId) => {
       qc.setQueryData(intentKeys.byPr(prId), body);
       qc.invalidateQueries({ queryKey: intentKeys.byPr(prId) });
     },

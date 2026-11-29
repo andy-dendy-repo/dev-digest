@@ -8,9 +8,18 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { LlmTimeoutError, StructuredOutputError } from '@devdigest/reviewer-core';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
 import { estimateCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
+
+/** Re-throws the SDK's own timeout/abort as the typed, provider-neutral error. */
+function rethrowTimeout(err: unknown): never {
+  if (err instanceof OpenAI.APIConnectionTimeoutError || err instanceof OpenAI.APIUserAbortError) {
+    throw new LlmTimeoutError('OpenAI request timed out', { cause: err });
+  }
+  throw err;
+}
 
 const DEFAULT_TIMEOUT = 60_000;
 const EMBED_MODEL = 'text-embedding-3-small';
@@ -68,11 +77,13 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   private async doComplete(req: CompletionRequest): Promise<CompletionResult> {
-    const res = await this.client.chat.completions.create({
-      model: req.model,
-      messages: req.messages,
-      ...tuningParams(req.model, req.temperature ?? 0.2, req.maxTokens),
-    });
+    const res = await this.client.chat.completions
+      .create({
+        model: req.model,
+        messages: req.messages,
+        ...tuningParams(req.model, req.temperature ?? 0.2, req.maxTokens),
+      })
+      .catch(rethrowTimeout);
     const text = res.choices?.[0]?.message?.content ?? '';
     const tokensIn = res.usage?.prompt_tokens ?? 0;
     const tokensOut = res.usage?.completion_tokens ?? 0;
@@ -96,15 +107,17 @@ export class OpenAIProvider implements LLMProvider {
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       const res = await withRetry(() =>
         withTimeout(
-          this.client.chat.completions.create({
-            model: req.model,
-            messages,
-            ...tuningParams(req.model, req.temperature, req.maxTokens),
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
-            },
-          }),
+          this.client.chat.completions
+            .create({
+              model: req.model,
+              messages,
+              ...tuningParams(req.model, req.temperature, req.maxTokens),
+              response_format: {
+                type: 'json_schema',
+                json_schema: { name: req.schemaName, schema: jsonSchema.schema, strict: true },
+              },
+            })
+            .catch(rethrowTimeout),
           req.timeoutMs ?? DEFAULT_TIMEOUT,
         ),
       );
@@ -129,9 +142,7 @@ export class OpenAIProvider implements LLMProvider {
       messages.push({ role: 'user', content: parsed.repromptMessage });
     }
 
-    throw new ExternalServiceError('OpenAI structured output failed schema validation', {
-      raw: lastRaw,
-    });
+    throw new StructuredOutputError('OpenAI structured output failed schema validation', );
   }
 
   async embed(texts: string[]): Promise<number[][]> {

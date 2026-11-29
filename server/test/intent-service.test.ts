@@ -3,6 +3,7 @@ import type { IntentSource, LLMProvider, PrIntentRecord, RepoRef, StructuredRequ
 import { PrIntentResponse } from '@devdigest/shared';
 import { MockDocFetcher, MockGitClient, MockGitHubClient, MockLLMProvider } from '../src/adapters/mocks.js';
 import { z } from 'zod';
+import { LlmTimeoutError, StructuredOutputError } from '@devdigest/reviewer-core';
 import { ConfigError, ExternalServiceError, NotFoundError } from '../src/platform/errors.js';
 import { TimeoutError } from '../src/platform/resilience.js';
 import { resolveFeatureModel } from '../src/modules/settings/feature-models.js';
@@ -496,22 +497,23 @@ describe('IntentService failure reason mapping', () => {
   it.each([
     ['a timeout from the classifier', () => new TimeoutError(60_000), 'timeout'],
     ['a ConfigError from the classifier', () => new ConfigError('OPENAI_API_KEY is not configured'), 'no_provider_key'],
-    ['a Zod error from the classifier', () => zodError(), 'invalid_output'],
-    ['"schema validation" text', () => new Error('Response failed schema validation'), 'invalid_output'],
-    ['"no choices" text', () => new Error('provider returned no choices'), 'invalid_output'],
-    ['"invalid json" text', () => new Error('Invalid JSON in model output'), 'invalid_output'],
+    ['a StructuredOutputError from the classifier', () => new StructuredOutputError('bad model output'), 'invalid_output'],
+    ['an LlmTimeoutError from the classifier', () => new LlmTimeoutError('provider timed out'), 'timeout'],
+    // Classification is by class, never by message text.
+    ['a plain Error whose text says "schema validation"', () => new Error('Response failed schema validation'), 'provider_error'],
+    ['a ZodError from the classifier', () => zodError(), 'provider_error'],
     ['any other classifier error', () => new Error('upstream 503'), 'provider_error'],
   ])('%s -> %s', async (_name, mk, reason) => {
     const { service, store } = make({ llm: llmThrowing(mk()) });
     await expectReason(service, store, reason);
   });
 
-  // Adapters throw ExternalServiceError for bad model output too (openai.ts); the phase decides, not the class.
-  it('an ExternalServiceError "schema validation" from the classifier -> invalid_output, not github_unavailable', async () => {
+  // The phase decides, not the class: an adapter's ExternalServiceError in the classifier phase is a provider error.
+  it('an ExternalServiceError "schema validation" from the classifier -> provider_error, not invalid_output', async () => {
     const { service, store } = make({
       llm: llmThrowing(new ExternalServiceError('OpenAI structured output failed schema validation')),
     });
-    await expectReason(service, store, 'invalid_output');
+    await expectReason(service, store, 'provider_error');
   });
 
   it('a plain ExternalServiceError from the classifier -> provider_error, not github_unavailable', async () => {

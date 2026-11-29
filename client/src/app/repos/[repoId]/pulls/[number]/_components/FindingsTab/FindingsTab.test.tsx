@@ -118,8 +118,9 @@ describe("FindingsTab", () => {
   });
 
   it("shows the intent strip with text, confidence and a link to Overview once the intent is ready", () => {
-    renderTab();
+    const first = renderTab();
     expect(screen.queryByText("Details")).not.toBeInTheDocument();
+    first.unmount();
 
     intentState.data = { status: "ready", intent: intentRecord({ confidence: "medium" }) };
     renderTab();

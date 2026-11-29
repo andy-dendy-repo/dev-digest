@@ -26,6 +26,7 @@ export const s = {
     color,
     marginBottom: 6,
   }),
+  scopeIcon: (color: string): CSSProperties => ({ color, flexShrink: 0, marginTop: 3 }),
   list: { listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 5 } satisfies CSSProperties,
   item: { display: "flex", gap: 8, fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.45 } satisfies CSSProperties,
   muted: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
