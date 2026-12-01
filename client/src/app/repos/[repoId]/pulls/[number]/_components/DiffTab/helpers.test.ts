@@ -7,44 +7,17 @@ import {
   hasReview,
   latestFindingsPerAgent,
 } from "./helpers";
+import { finding as fixtureFinding, review as fixtureReview } from "../test-fixtures";
 
-function finding(id: string, file = "src/a.ts", line = 1): FindingRecord {
-  return {
-    id,
-    severity: "WARNING",
-    category: "bug",
-    title: id,
-    file,
-    start_line: line,
-    end_line: line,
-    rationale: "r",
-    confidence: 0.9,
-    review_id: "rv",
-    accepted_at: null,
-    dismissed_at: null,
-  };
-}
+const finding = (id: string, file = "src/a.ts", line = 1): FindingRecord =>
+  fixtureFinding({ id, title: id, file, start_line: line, end_line: line });
 
-function review(
+const review = (
   agent: string | null,
   at: string,
   findings: FindingRecord[],
   kind: "review" | "summary" = "review",
-): ReviewRecord {
-  return {
-    id: `${agent}-${at}-${kind}`,
-    pr_id: "pr",
-    agent_id: agent,
-    run_id: null,
-    kind,
-    verdict: null,
-    summary: null,
-    score: null,
-    model: null,
-    created_at: at,
-    findings,
-  };
-}
+): ReviewRecord => fixtureReview({ id: `${agent}-${at}-${kind}`, agent_id: agent, created_at: at, kind, findings });
 
 const ids = (fs: FindingRecord[]) => fs.map((f) => f.id).sort();
 

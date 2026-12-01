@@ -89,7 +89,7 @@ export function CodeLine({
         )}
       </div>
 
-      {findingApi && findingApi.show && <FindingComments findings={findings} api={findingApi} />}
+      {findingApi && findingApi.show && <FindingComments findings={findings} api={findingApi} label={tp("smartDiff.findingsOnLine", { line: ln.newNo ?? 0 })} />}
 
       {commenting &&
         commenting.showComments &&

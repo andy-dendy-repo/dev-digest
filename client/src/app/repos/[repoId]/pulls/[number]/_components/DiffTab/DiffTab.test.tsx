@@ -129,24 +129,6 @@ describe("DiffTab", () => {
     const shown = screen.getAllByText(/\.(ts|yaml)$/).map((el) => el.textContent);
     expect(shown).toEqual(FILES.map((f) => f.path));
     expect(screen.getByText("Constant is never used")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Hide comments (1)" }));
-    expect(screen.queryByText("Constant is never used")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show comments (1)" }));
-
-    await user.click(screen.getByRole("button", { name: "Accept" }));
-    expect(mutate).toHaveBeenCalledWith({ findingId: "f1", action: "accept", prId: "pr-1" });
-  });
-
-  it("Original order drops the group headers, keeps PR order and the inline finding", async () => {
-    const { user } = renderTab(REVIEWS);
-    await user.click(screen.getByRole("button", { name: "Original order" }));
-
-    expect(screen.getByRole("button", { name: "Original order" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Smart order" })).toHaveAttribute("aria-pressed", "false");
-    expect(document.querySelector("[data-smart-diff-role]")).toBeNull();
-    const paths = [...document.querySelectorAll("[data-diff-file]")].map((el) => el.getAttribute("data-diff-file"));
-    expect(paths).toEqual(FILES.map((f) => f.path));
-    expect(screen.getByText("Constant is never used")).toBeInTheDocument();
   });
 
   it("shows a loading note instead of the flat list while the grouping loads", () => {

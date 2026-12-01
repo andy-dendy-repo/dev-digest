@@ -22,7 +22,7 @@ export function keysForLine(ln: Line): string[] {
 }
 
 /** Every key a rendered line can host an item on. */
-export function renderedKeysFor(lines: Line[]): Set<string> {
+export function renderedKeysFor(lines: readonly Line[]): Set<string> {
   const keys = new Set<string>();
   for (const ln of lines) for (const k of keysForLine(ln)) keys.add(k);
   return keys;
@@ -33,9 +33,9 @@ export function renderedKeysFor(lines: Line[]): Set<string> {
  * rest is surfaced separately so nothing is silently dropped.
  */
 export function partitionByKey<T>(
-  items: T[],
+  items: readonly T[],
   keyOf: (item: T) => string | null,
-  renderedKeys: Set<string>,
+  renderedKeys: ReadonlySet<string>,
 ): { matched: Map<string, T[]>; unmatched: T[] } {
   const matched = new Map<string, T[]>();
   const unmatched: T[] = [];

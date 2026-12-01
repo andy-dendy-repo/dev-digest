@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parsePatch } from "./helpers";
-import { keysForLine, lineKey, partitionByKey, renderedKeysFor } from "./lineAnchors";
+import { keysForLine, lineKey, partitionByKey, renderedKeysFor } from "./line-anchors";
 
 const lines = parsePatch("@@ -4,2 +4,2 @@\n same\n-old\n+new");
 const [hunk, ctx, del, add] = lines;

@@ -1,10 +1,11 @@
 import type { CSSProperties } from "react";
+import { PR_HEADER_HEIGHT_VAR } from "../../../pr-layout";
 
 export const s = {
   header: {
     position: "sticky",
     // Stick just below the sticky PR header (its height is published by PrDetailHeader).
-    top: "var(--pr-header-h, 0px)",
+    top: `var(${PR_HEADER_HEIGHT_VAR}, 0px)`,
     zIndex: 4,
     display: "flex",
     alignItems: "center",

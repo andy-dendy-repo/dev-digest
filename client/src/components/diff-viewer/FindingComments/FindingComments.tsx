@@ -11,15 +11,18 @@ export function FindingComments({
   findings,
   api,
   style = cs.thread,
+  label,
 }: {
   findings: FindingRecord[];
   api: DiffFindingApi;
   /** Rail style; defaults to the indented thread rail under a code line. */
   style?: CSSProperties;
+  /** Accessible name of the list of cards. */
+  label: string;
 }) {
   if (findings.length === 0) return null;
   return (
-    <div style={style}>
+    <div role="group" aria-label={label} style={style}>
       {findings.map((f) => (
         <FindingCard
           key={f.id}

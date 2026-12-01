@@ -15,7 +15,7 @@ export function OutsidePatchFindings({ findings, api }: { findings: FindingRecor
   return (
     <div style={cs.outdatedWrap}>
       <span style={cs.outdatedTitle}>{t("smartDiff.outsidePatchTitle", { count: findings.length })}</span>
-      <FindingComments findings={findings} api={api} style={fs.outsideList} />
+      <FindingComments findings={findings} api={api} style={fs.outsideList} label={t("smartDiff.outsidePatchTitle", { count: findings.length })} />
     </div>
   );
 }

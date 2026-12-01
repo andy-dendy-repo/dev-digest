@@ -1,11 +1,9 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
 import type { FindingRecord, PrFile } from "@devdigest/shared";
 import { renderWithProviders } from "@/test/render";
 import type { DiffFindingApi } from "../findings";
 import { FileCard } from "./FileCard";
-
-afterEach(cleanup);
 
 const PATCH = ["@@ -1,2 +1,3 @@", " const a = 1;", "+const b = retry();", " const c = 3;"].join("\n");
 const FILE = { path: "src/retry.ts", additions: 1, deletions: 0, patch: PATCH } as unknown as PrFile;
@@ -51,17 +49,17 @@ describe("FileCard findings", () => {
 
     expect(screen.getByRole("img", { name: "Has findings" })).toBeInTheDocument();
     expect(screen.getByText("blocker")).toBeInTheDocument();
-    // The flagged line is a named group; its bar is the severity colour (the only style assertion:
-    // the bar has no other observable form, and it shares the `sev` value with this label).
+    // The flagged line is a named group. The one style assertion is deliberate: the severity bar has no
+    // other observable form, so this is the only guard for it.
     const flaggedLine = screen.getByRole("group", { name: "blocker finding on line 2" });
     expect(flaggedLine.style.boxShadow).toContain("var(--crit)");
-    expect(screen.getAllByRole("group")).toHaveLength(1);
+    expect(screen.queryByRole("group", { name: /finding on line 3/ })).not.toBeInTheDocument();
     expect(screen.getByText("Retry never backs off")).toBeInTheDocument();
     expect(screen.getByText(/Outside the patch/)).toBeInTheDocument();
     expect(screen.getByText("Dispatch leaks sockets")).toBeInTheDocument();
     expect(screen.getByText("src/retry.ts")).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole("button", { name: "Accept" })[0]!);
+    await user.click(within(screen.getByRole("group", { name: "Findings on line 2" })).getByRole("button", { name: "Accept" }));
     expect(onAction).toHaveBeenCalledWith(INLINE, "accept");
   });
 

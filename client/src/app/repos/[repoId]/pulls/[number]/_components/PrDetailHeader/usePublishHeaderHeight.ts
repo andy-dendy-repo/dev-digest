@@ -5,8 +5,7 @@
 "use client";
 
 import React from "react";
-
-export const PR_HEADER_HEIGHT_VAR = "--pr-header-h";
+import { PR_HEADER_HEIGHT_VAR } from "../pr-layout";
 
 export function usePublishHeaderHeight(ref: React.RefObject<HTMLElement | null>): void {
   React.useEffect(() => {

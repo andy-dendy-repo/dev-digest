@@ -95,7 +95,8 @@
     "filesWithFindingsAria": "{count, plural, one {# file} other {# files}} with findings",
     "noReviewYet": "No review yet — run one to see findings next to the code.",
     "lineFindingAria": "{label} finding on line {line}",
-    "loading": "Grouping files…"
+    "loading": "Grouping files…",
+    "findingsOnLine": "Findings on line {line}"
   },
   "list": {
     "breadcrumb": "Pull Requests",

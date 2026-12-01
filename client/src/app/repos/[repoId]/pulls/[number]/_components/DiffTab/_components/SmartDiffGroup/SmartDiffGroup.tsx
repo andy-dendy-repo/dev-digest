@@ -50,7 +50,7 @@ export function SmartDiffGroup({ role, files, flaggedCount, showFlagged, comment
         <span style={s.description}>{t(`smartDiff.${meta.descriptionKey}`)}</span>
         <span style={s.spacer} />
         {showFlagged && (
-          <span style={s.flagged(flaggedCount > 0)} aria-label={t("smartDiff.filesWithFindingsAria", { count: flaggedCount })}>
+          <span role="img" style={s.flagged(flaggedCount > 0)} aria-label={t("smartDiff.filesWithFindingsAria", { count: flaggedCount })}>
             {t("smartDiff.filesWithFindings", { count: flaggedCount })}
           </span>
         )}

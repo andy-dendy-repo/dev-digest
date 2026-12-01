@@ -3,7 +3,7 @@
 import type { FindingActionKind, FindingRecord } from "@devdigest/shared";
 import type { Severity } from "@devdigest/ui";
 import { severityRank } from "@/lib/findings-severity";
-import { lineKey, partitionByKey } from "./lineAnchors";
+import { lineKey, partitionByKey } from "./line-anchors";
 
 /** What the viewer needs to show the latest findings under their lines. */
 export interface DiffFindingApi {
@@ -26,15 +26,18 @@ export function findingKey(f: Pick<FindingRecord, "start_line">): string | null 
 
 /** Findings on a rendered line vs. the ones outside the patch. */
 export function partitionFindings(
-  findings: FindingRecord[],
-  renderedKeys: Set<string>,
+  findings: readonly FindingRecord[],
+  renderedKeys: ReadonlySet<string>,
 ): { matched: Map<string, FindingRecord[]>; outside: FindingRecord[] } {
   const { matched, unmatched } = partitionByKey(findings, findingKey, renderedKeys);
   return { matched, outside: unmatched };
 }
 
-/** The most severe severity among the findings (INFO / unknown rank last). */
-export function mostSevere(findings: FindingRecord[]): Severity {
-  const best = [...findings].sort((a, b) => severityRank(a.severity) - severityRank(b.severity))[0];
+/** The most severe severity among the findings; INFO when there are none (or an unknown severity ranks last). */
+export function mostSevere(findings: readonly FindingRecord[]): Severity {
+  let best: FindingRecord | undefined;
+  for (const f of findings) {
+    if (!best || severityRank(f.severity) < severityRank(best.severity)) best = f;
+  }
   return best?.severity ?? "INFO";
 }

@@ -10,10 +10,10 @@ import { githubBlobUrl } from "@/lib/github-urls";
 import { usePrContext } from "../pr-context";
 import { findingsByPath, latestFindingsPerAgent } from "./helpers";
 
-type DiffFindings = Pick<DiffFindingApi, "byPath" | "pending" | "onAction" | "fileHref"> & {
+interface DiffFindings extends Pick<DiffFindingApi, "byPath" | "pending" | "onAction" | "fileHref"> {
   /** The findings shown inline (latest review per agent). */
   selected: FindingRecord[];
-};
+}
 
 export function useDiffFindings(prId: string | null, reviews: ReviewRecord[]): DiffFindings {
   const { repoFullName, headSha } = usePrContext();

@@ -15,7 +15,7 @@ import {
   type CommentThread,
   type DiffCommentApi,
 } from "../comments";
-import { keysForLine, renderedKeysFor } from "../lineAnchors";
+import { keysForLine, renderedKeysFor } from "../line-anchors";
 import { partitionFindings, type DiffFindingApi } from "../findings";
 import { s, fs, chevronFor } from "../styles";
 import { CodeLine } from "../CodeLine";

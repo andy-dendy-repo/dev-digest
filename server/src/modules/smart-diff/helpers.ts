@@ -1,4 +1,4 @@
-import type { FindingRecord, PrFile, ReviewRecord, SmartDiff } from '@devdigest/shared';
+import type { FindingRecord, PrFile, ReviewRecord, SmartDiff, SmartDiffFile, SmartDiffRole } from '@devdigest/shared';
 import { classifyFile } from './classify.js';
 import { SMART_DIFF_ROLE_ORDER } from './constants.js';
 
@@ -31,17 +31,17 @@ export function buildSmartDiff(
     linesByPath.set(f.file, set);
   }
 
-  const groups = SMART_DIFF_ROLE_ORDER.map((role) => ({
-    role,
-    files: files
-      .filter((f) => classifyFile(f.path) === role)
-      .map((f) => ({
-        path: f.path,
-        additions: f.additions,
-        deletions: f.deletions,
-        finding_lines: [...(linesByPath.get(f.path) ?? [])].sort((a, b) => a - b),
-      })),
-  }));
+  // Classify each file once, then bucket by role.
+  const byRole = new Map<SmartDiffRole, SmartDiffFile[]>(SMART_DIFF_ROLE_ORDER.map((role) => [role, []]));
+  for (const f of files) {
+    byRole.get(classifyFile(f.path))!.push({
+      path: f.path,
+      additions: f.additions,
+      deletions: f.deletions,
+      finding_lines: [...(linesByPath.get(f.path) ?? [])].sort((a, b) => a - b),
+    });
+  }
+  const groups = SMART_DIFF_ROLE_ORDER.map((role) => ({ role, files: byRole.get(role)! }));
 
   const totalLines = files.reduce((sum, f) => sum + f.additions + f.deletions, 0);
   return {

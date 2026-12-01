@@ -63,6 +63,29 @@ export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTa
   };
 
   const groups = order === "smart" ? groupFilesByRole(files, smartDiff) : null;
+  let body: React.ReactNode;
+  if (order === "smart" && smartLoading) {
+    // Don't mount the flat list while grouping loads: the FileCards would remount (and lose state) once it arrives.
+    body = <p style={s.note}>{t("smartDiff.loading")}</p>;
+  } else if (groups) {
+    body = (
+      <div style={s.groups}>
+        {groups.map((g) => (
+          <SmartDiffGroup
+            key={g.role}
+            role={g.role}
+            files={g.files}
+            flaggedCount={g.flaggedCount}
+            showFlagged={reviewed}
+            commenting={commenting}
+            findings={findings}
+          />
+        ))}
+      </div>
+    );
+  } else {
+    body = <DiffViewer files={files} commenting={commenting} findings={findings} />;
+  }
   const toggleCount = commentCount + findingCount;
 
   return (
@@ -88,26 +111,7 @@ export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTa
         {t("diff.title", { count: filesCount })}
       </SectionLabel>
       {!reviewed && <p style={s.note}>{t("smartDiff.noReviewYet")}</p>}
-      {order === "smart" && smartLoading ? (
-        // Don't mount the flat list while grouping loads: the FileCards would remount (and lose state) once it arrives.
-        <p style={s.note}>{t("smartDiff.loading")}</p>
-      ) : groups ? (
-        <div style={s.groups}>
-          {groups.map((g) => (
-            <SmartDiffGroup
-              key={g.role}
-              role={g.role}
-              files={g.files}
-              flaggedCount={g.flaggedCount}
-              showFlagged={reviewed}
-              commenting={commenting}
-              findings={findings}
-            />
-          ))}
-        </div>
-      ) : (
-        <DiffViewer files={files} commenting={commenting} findings={findings} />
-      )}
+      {body}
     </section>
   );
 }

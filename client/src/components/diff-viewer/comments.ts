@@ -4,7 +4,7 @@
 import type { CSSProperties } from "react";
 import type { PrReviewComment } from "@/lib/types";
 import type { Line } from "./helpers";
-import { lineKey, partitionByKey } from "./lineAnchors";
+import { lineKey, partitionByKey } from "./line-anchors";
 
 /** What the viewer needs to read + write inline comments. */
 export interface DiffCommentApi {
@@ -68,8 +68,8 @@ export function commentTargetFor(ln: Line): { line: number; side: "LEFT" | "RIGH
  * ones GitHub can no longer anchor (or whose line isn't in this patch).
  */
 export function partitionThreads(
-  threads: CommentThread[],
-  renderedKeys: Set<string>,
+  threads: readonly CommentThread[],
+  renderedKeys: ReadonlySet<string>,
 ): { matched: Map<string, CommentThread[]>; outdated: CommentThread[] } {
   const { matched, unmatched } = partitionByKey(threads, (th) => lineKey(th.side, th.line), renderedKeys);
   return { matched, outdated: unmatched };
