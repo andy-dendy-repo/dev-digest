@@ -205,11 +205,20 @@ export const IssueMeta = z.object({
 });
 export type IssueMeta = z.infer<typeof IssueMeta>;
 
+/** An issue/PR that GitHub reports as closed by a PR. */
+export const LinkedRef = z.object({
+  owner: z.string(),
+  repo: z.string(),
+  number: z.number().int(),
+});
+export type LinkedRef = z.infer<typeof LinkedRef>;
+
 export const PrDetail = PrMeta.extend({
   body: z.string().nullish(),
   files: z.array(PrFile),
   commits: z.array(PrCommit),
   linked_issue: IssueMeta.nullish(),
+  linked_refs: z.array(LinkedRef).nullish(),
 });
 export type PrDetail = z.infer<typeof PrDetail>;
 

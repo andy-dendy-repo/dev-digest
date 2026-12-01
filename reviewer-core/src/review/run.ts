@@ -6,7 +6,8 @@ import type {
   RunEventKind,
   UnifiedDiff,
 } from '@devdigest/shared';
-import { Review as ReviewSchema } from '@devdigest/shared';
+import { Finding as FindingSchema, Review as ReviewSchema } from '@devdigest/shared';
+import { z } from 'zod';
 import { assemblePrompt } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
@@ -25,6 +26,14 @@ import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
  * Skill bodies / memory / specs are RESOLVED strings here: the caller turns
  * AgentManifest skill slugs into bodies (DB in the studio, fs in the runner).
  */
+
+/**
+ * Request schema sent to the model. `scope` is a model-facing field only when an
+ * intent is present (M3), so without intent the request stays byte-identical.
+ */
+export const REVIEW_REQUEST_SCHEMA = ReviewSchema.extend({
+  findings: z.array(FindingSchema.omit({ scope: true })),
+});
 
 /** Default map-reduce threshold (matches the server's FILE_MAP_THRESHOLD_LINES). */
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
@@ -173,7 +182,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     if (mode === 'single-pass') assembly = a.assembly;
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
-      schema: ReviewSchema,
+      schema: REVIEW_REQUEST_SCHEMA,
       schemaName: 'Review',
       messages: a.messages,
       maxRetries,

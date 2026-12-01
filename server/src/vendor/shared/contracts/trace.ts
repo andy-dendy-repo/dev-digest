@@ -49,6 +49,8 @@ export const PromptAssembly = z.object({
   /** PR author's description/body (truncated); null when absent. */
   pr_description: z.string().nullish(),
   user: z.string(),
+  /** Derived PR intent block (M3); null when no intent was used. */
+  intent: z.string().nullish(),
   /** Tokens per non-empty slot above (cl100k, counted server-side) — M2. */
   section_tokens: z.record(z.number().int()).optional(),
   /** The skills in the `skills` slot, in prompt order, with the tokens each adds — M2. */
@@ -74,6 +76,8 @@ export const RunStats = z.object({
   cost_usd: z.number().nullish(),
   findings: z.number().int(),
   grounding: z.string(),
+  // Out-of-scope findings dropped or collapsed by the scope filter (M3).
+  scope_filtered: z.number().int().nullish(),
 });
 export type RunStats = z.infer<typeof RunStats>;
 
@@ -122,6 +126,8 @@ export const RunSummary = z.object({
   // findings that trip the agent's gate. Null on failed/cancelled runs.
   score: z.number().int().nullable(),
   blockers: z.number().int().nullable(),
+  // Out-of-scope findings filtered in this run (from the trace stats); null when unknown.
+  scope_filtered: z.number().int().nullish(),
 });
 export type RunSummary = z.infer<typeof RunSummary>;
 

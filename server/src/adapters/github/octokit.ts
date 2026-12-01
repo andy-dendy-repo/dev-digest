@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { Octokit } from 'octokit';
 import type {
   GitHubClient,
@@ -11,11 +12,16 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  LinkedRef,
+  GistContent,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { translateGitHubError } from './errors.js';
+import { ExternalServiceError, ValidationError } from '../../platform/errors.js';
+import { closingIssueNumbers } from '../../modules/intent/domain.js';
 
 const TIMEOUT = 30_000;
+const CONTENT_MAX_BYTES = 1024 * 1024;
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -30,8 +36,12 @@ function mapStatus(state: string, merged: boolean | undefined): PrStatus {
 export class OctokitGitHubClient implements GitHubClient {
   private octokit: Octokit;
 
-  constructor(token: string) {
-    this.octokit = new Octokit({ auth: token });
+  /** `opts.fetch` lets tests stub the transport; production uses the global fetch. */
+  constructor(token: string, opts: { fetch?: typeof fetch } = {}) {
+    this.octokit = new Octokit({
+      auth: token,
+      ...(opts.fetch ? { request: { fetch: opts.fetch } } : {}),
+    });
   }
 
   /** Retry transient failures, then translate whatever is left (see errors.ts). */
@@ -129,12 +139,12 @@ export class OctokitGitHubClient implements GitHubClient {
     );
   }
 
-  /** linked issue via regex on PR body (#123 / closes #123). */
+  /** Linked issue: the first issue the PR body closes (closing keyword + #N / owner/repo#N / URL). */
   private async resolveLinkedIssue(repo: RepoRef, body: string): Promise<IssueMeta | undefined> {
-    const m = body.match(/(?:closes|fixes|resolves)?\s*#(\d+)/i);
-    if (!m?.[1]) return undefined;
+    const [n] = closingIssueNumbers(body, repo);
+    if (n === undefined) return undefined;
     try {
-      return await this.getIssue(repo, Number(m[1]));
+      return await this.getIssue(repo, n);
     } catch {
       return undefined;
     }
@@ -369,10 +379,101 @@ export class OctokitGitHubClient implements GitHubClient {
     };
   }
 
+  async getClosingIssues(repo: RepoRef, n: number): Promise<LinkedRef[]> {
+    interface ClosingResponse {
+      repository?: {
+        pullRequest?: {
+          closingIssuesReferences?: {
+            nodes?: ({ number: number; repository: { name: string; owner: { login: string } } } | null)[];
+          };
+        };
+      };
+    }
+    const res = await this.call(() =>
+      withTimeout(
+        this.octokit.graphql<ClosingResponse>(
+          `query($owner: String!, $name: String!, $number: Int!) {
+            repository(owner: $owner, name: $name) {
+              pullRequest(number: $number) {
+                closingIssuesReferences(first: 10) {
+                  nodes { number repository { name owner { login } } }
+                }
+              }
+            }
+          }`,
+          { owner: repo.owner, name: repo.name, number: n },
+        ),
+        TIMEOUT,
+      ),
+    );
+    const nodes = res.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
+    return nodes.flatMap((node) =>
+      node ? [{ owner: node.repository.owner.login, repo: node.repository.name, number: node.number }] : [],
+    );
+  }
+
+  async getContent(owner: string, repo: string, ref: string, path: string): Promise<string> {
+    const safePath = contentPath(owner, repo, ref, path);
+    const res = await this.call(() =>
+      withTimeout(
+        // `{+path}` keeps the slashes of a nested path (rest.repos.getContent escapes them).
+        this.octokit.request('GET /repos/{owner}/{repo}/contents/{+path}', {
+          owner,
+          repo,
+          path: safePath,
+          ref,
+          headers: { accept: 'application/vnd.github.raw+json' },
+        }),
+        TIMEOUT,
+      ),
+    );
+    const data: unknown = res.data;
+    if (typeof data !== 'string') {
+      throw new ExternalServiceError(`${path} is not a file`);
+    }
+    if (Buffer.byteLength(data, 'utf8') > CONTENT_MAX_BYTES) {
+      throw new ExternalServiceError(`${path} is larger than 1 MB`);
+    }
+    return data;
+  }
+
+  async getGist(id: string): Promise<GistContent> {
+    const res = await this.call(() =>
+      withTimeout(this.octokit.rest.gists.get({ gist_id: id }), TIMEOUT),
+    );
+    const files = Object.values(res.data.files ?? {}).flatMap((f) =>
+      f ? [{ filename: f.filename ?? '', content: f.content ?? '', truncated: Boolean(f.truncated) }] : [],
+    );
+    return { files };
+  }
+
   async currentLogin(): Promise<string> {
     const res = await this.call(() =>
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),
     );
     return res.data.login;
   }
+}
+
+const GH_OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const GH_REPO = /^[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * Validates the parts that reach the token-bearing contents URL and returns the
+ * path with each segment URL-encoded. Throws ValidationError before any request.
+ */
+function contentPath(owner: string, repo: string, ref: string, path: string): string {
+  if (!GH_OWNER.test(owner)) throw new ValidationError('Invalid repository owner');
+  if (!GH_REPO.test(repo) || repo === '.' || repo === '..') throw new ValidationError('Invalid repository name');
+  // eslint-disable-next-line no-control-regex
+  if (ref === '' || /[\s\u0000-\u001f\u007f]/.test(ref) || ref.includes('..')) throw new ValidationError('Invalid ref');
+  if (path === '' || path.includes('\0') || path.startsWith('/') || path.startsWith('-')) {
+    throw new ValidationError('Invalid path');
+  }
+  if (/[?#%\\]/.test(path)) throw new ValidationError('Invalid path');
+  const normalised = posix.normalize(path);
+  if (normalised !== path || normalised === '.' || normalised.startsWith('..')) throw new ValidationError('Invalid path');
+  const segments = path.split('/');
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) throw new ValidationError('Invalid path');
+  return segments.map(encodeURIComponent).join('/');
 }

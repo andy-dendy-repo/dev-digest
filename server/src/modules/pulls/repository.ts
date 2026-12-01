@@ -152,6 +152,7 @@ export class DrizzlePullsRepository implements PullsPort {
         .update(t.pullRequests)
         .set({
           body: detail.body ?? null,
+          linkedRefs: detail.linked_refs ?? [],
           // Diff stats aren't on GitHub's PR-list payload — backfill them from
           // the detail fetch so the Pull Requests list shows real size/files.
           additions: detail.additions,

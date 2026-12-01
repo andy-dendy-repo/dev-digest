@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import type { LLMProvider, StructuredResult } from '@devdigest/shared';
+import type { LLMProvider, Review, StructuredResult } from '@devdigest/shared';
+import { Review as ReviewSchema } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
 import { reviewPullRequest } from '../src/index.js';
+import { REVIEW_REQUEST_SCHEMA } from '../src/review/run.js';
 
 /**
  * Engine-level test for reviewPullRequest (the core lifted out of the server's
@@ -102,6 +104,52 @@ describe('reviewPullRequest (engine)', () => {
         },
       }),
     ).rejects.toThrow('cancelled');
+  });
+
+  it('sends REVIEW_REQUEST_SCHEMA (no model-facing scope) to completeStructured', async () => {
+    const schemas: unknown[] = [];
+    const recorder: LLMProvider = {
+      id: 'openrouter',
+      async completeStructured<T>(req): Promise<StructuredResult<T>> {
+        schemas.push(req.schema);
+        return {
+          data: fixture as unknown as T,
+          model: req.model,
+          tokensIn: 0,
+          tokensOut: 0,
+          costUsd: 0,
+          raw: '',
+          attempts: 1,
+        };
+      },
+      async listModels() {
+        return [];
+      },
+      async complete() {
+        throw new Error('not used');
+      },
+      async embed() {
+        return [];
+      },
+    };
+    const diff = await new MockGitClient().diff();
+    await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm: recorder });
+
+    expect(schemas).toHaveLength(1);
+    expect(schemas[0]).toBe(REVIEW_REQUEST_SCHEMA);
+
+    // Behavioural check: the schema actually sent drops a model-supplied `scope`
+    // (the shared Review contract would keep it).
+    const sent = schemas[0] as { parse: (v: unknown) => Review };
+    const parsed = sent.parse({
+      ...fixture,
+      findings: [{ ...fixture.findings[0], scope: 'out' }],
+    });
+    expect('scope' in parsed.findings[0]!).toBe(false);
+    expect(ReviewSchema.parse({
+      ...fixture,
+      findings: [{ ...fixture.findings[0], scope: 'out' }],
+    }).findings[0]!.scope).toBe('out');
   });
 
   it('forwards sessionId to every LLM call (OpenRouter session grouping)', async () => {
