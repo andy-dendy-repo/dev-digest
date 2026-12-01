@@ -1,4 +1,4 @@
-import { withSearchParam } from "@/lib/search-params";
+import { withSearchParam } from "../search-params";
 import type { PrMeta, ReviewRecord } from "@devdigest/shared";
 
 /** The route is keyed by PR number, but every PR API by the row's uuid. */
