@@ -16,6 +16,9 @@ export {
   assemblePrompt,
   wrapUntrusted,
   formatSkillBlock,
+  formatIntentBlock,
+  INTENT_USAGE_RULES,
+  type ReviewIntent,
   type SkillBlockInput,
   type PromptParts,
   type AssembledPrompt,
@@ -59,3 +62,9 @@ export {
 // The single OpenAI-compatible structured provider (OpenRouter), shared by the
 // CI runner and the server's openrouter path. Owns session grouping + guards.
 export { OpenRouterProvider, type OpenRouterProviderOptions } from './llm/openrouter.js';
+
+// Intent layer: classifier prompt, derivation, and the scope filter (M3).
+export { extractHunkHeaders } from './intent/hunks.js';
+export { buildIntentPrompt, type IntentPromptInput, type IntentPrompt } from './intent/prompt.js';
+export { deriveIntent, type DeriveIntentInput, type DeriveIntentResult } from './intent/derive.js';
+export { applyScopeFilter } from './review/scope.js';
