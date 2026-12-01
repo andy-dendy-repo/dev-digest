@@ -10,7 +10,8 @@ is the single source of truth.
 - [agent-prompts/](agent-prompts/README.md) — system prompts for the built-in reviewer agents and guidance on choosing a model
 - [m2-experiment.md](m2-experiment.md) — M2 live results: conventions extracted from this repo; API Contract Reviewer without vs with skills
 - [intent-layer.md](intent-layer.md) — M3: how the PR intent is derived, stored, injected into reviews and used to filter findings
-- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design
+- [smart-diff.md](smart-diff.md) — M3: how Files changed groups files by role, picks the latest findings per agent and shows them inline
+- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design · 0003 Smart Diff rule order
 - Module-level docs: `server/docs/` · `client/docs/` · `reviewer-core/docs/` · `e2e/docs/`
 
 ## Layout
