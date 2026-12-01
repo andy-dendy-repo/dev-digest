@@ -68,9 +68,34 @@
     "boilerplateLabel": "Boilerplate",
     "largeTitle": "This PR is large ({lines} changed lines)",
     "largeBody": "Consider splitting it into smaller, focused PRs for easier review:",
-    "filesCount": "{count} files",
+    "filesCount": "{count, plural, one {# file} other {# files}}",
     "findingLines": "{count} finding-lines",
-    "groupedByRole": "Smart Diff · grouped by role"
+    "groupedByRole": "Smart Diff · grouped by role",
+    "testsLabel": "Tests",
+    "docsLabel": "Docs",
+    "coreDescription": "Logic and behaviour changes",
+    "testsDescription": "Tests covering the change",
+    "wiringDescription": "Config, routes and glue code",
+    "docsDescription": "Documentation",
+    "boilerplateDescription": "Lockfiles and generated files",
+    "hasFindings": "Has findings",
+    "lineLabel": {
+      "CRITICAL": "blocker",
+      "WARNING": "warning",
+      "SUGGESTION": "suggestion",
+      "INFO": "info"
+    },
+    "outsidePatchTitle": "Outside the patch ({count})",
+    "order": {
+      "label": "File order",
+      "smart": "Smart order",
+      "original": "Original order"
+    },
+    "filesWithFindings": "● {count}",
+    "filesWithFindingsAria": "{count, plural, one {# file} other {# files}} with findings",
+    "noReviewYet": "No review yet — run one to see findings next to the code.",
+    "lineFindingAria": "{label} finding on line {line}",
+    "loading": "Grouping files…"
   },
   "list": {
     "breadcrumb": "Pull Requests",

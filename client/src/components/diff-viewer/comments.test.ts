@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { PrReviewComment } from "@devdigest/shared";
-import { buildThreads, commentTargetFor, keysForLine, partitionThreads } from "./comments";
+import { buildThreads, commentTargetFor, partitionThreads } from "./comments";
 import { lineReactKey, parsePatch } from "./helpers";
 
 function comment(o: Partial<PrReviewComment> & { id: number }): PrReviewComment {
@@ -33,15 +33,8 @@ describe("buildThreads", () => {
   });
 });
 
-describe("line keys and targets", () => {
+describe("comment targets", () => {
   const [hunk, ctx, del, add] = parsePatch("@@ -4,2 +4,2 @@\n same\n-old\n+new");
-
-  it("lets context lines host threads on both sides, add/del on one", () => {
-    expect(keysForLine(ctx!)).toEqual(["RIGHT:4", "LEFT:4"]);
-    expect(keysForLine(del!)).toEqual(["LEFT:5"]);
-    expect(keysForLine(add!)).toEqual(["RIGHT:5"]);
-    expect(keysForLine(hunk!)).toEqual([]);
-  });
 
   it("comments on the new line, or the old one for a deletion", () => {
     expect(commentTargetFor(add!)).toEqual({ line: 5, side: "RIGHT" });

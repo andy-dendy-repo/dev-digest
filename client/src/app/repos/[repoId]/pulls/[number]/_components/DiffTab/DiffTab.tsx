@@ -3,26 +3,41 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
+import { DiffViewer, type DiffCommentApi, type DiffFindingApi } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment } from "@/lib/hooks/pulls";
-import type { PrFile } from "@devdigest/shared";
+import { useSmartDiff } from "@/lib/hooks/smart-diff";
+import type { PrFile, ReviewRecord } from "@devdigest/shared";
+import { flaggedPaths, groupFilesByRole, hasReview } from "./helpers";
+import { OrderToggle, type DiffOrder } from "./OrderToggle";
+import { SmartDiffGroup } from "./_components/SmartDiffGroup";
+import { useDiffFindings } from "./useDiffFindings";
+import { s } from "./styles";
 
 interface DiffTabProps {
   prId: string | null;
   filesCount: number;
   files: PrFile[];
+  /** The PR's reviews; the latest review per agent is shown inline. */
+  reviews: ReviewRecord[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
 }
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
-  // Comments start hidden so the diff is clean by default — toggle to reveal.
-  const [showComments, setShowComments] = React.useState(false);
+  const { data: smartDiff, isLoading: smartLoading } = useSmartDiff(prId);
+  const diffFindings = useDiffFindings(prId, reviews);
+  const [order, setOrder] = React.useState<DiffOrder>("smart");
+  // null = follow the default (shown when there are findings); a click or a
+  // just-posted comment pins it.
+  const [showOverride, setShowOverride] = React.useState<boolean | null>(null);
 
   const commentCount = comments?.length ?? 0;
+  const findingCount = diffFindings.selected.length;
+  const showComments = showOverride ?? findingCount > 0;
+  const reviewed = hasReview(reviews);
 
   const commenting: DiffCommentApi = {
     comments: comments ?? [],
@@ -33,31 +48,66 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       // A failure is toasted once by the global MutationCache handler and
       // rethrown to the composer so it keeps the draft.
       const res = await create.mutateAsync(input);
-      setShowComments(true); // a just-posted comment shouldn't stay hidden
+      setShowOverride(true); // a just-posted comment shouldn't stay hidden
       return res;
     },
   };
+
+  const findings: DiffFindingApi = {
+    byPath: diffFindings.byPath,
+    flagged: flaggedPaths(smartDiff),
+    show: showComments,
+    pending: diffFindings.pending,
+    onAction: diffFindings.onAction,
+    fileHref: diffFindings.fileHref,
+  };
+
+  const groups = order === "smart" ? groupFilesByRole(files, smartDiff) : null;
+  const toggleCount = commentCount + findingCount;
 
   return (
     <section>
       <SectionLabel
         icon="Code"
         right={
-          commentCount > 0 ? (
-            <Button
-              kind="ghost"
-              size="sm"
-              icon={showComments ? "EyeOff" : "Eye"}
-              onClick={() => setShowComments((v) => !v)}
-            >
-              {t(showComments ? "diff.hideComments" : "diff.showComments", { count: commentCount })}
-            </Button>
-          ) : undefined
+          <div style={s.toolbar}>
+            <OrderToggle value={order} onChange={setOrder} />
+            {toggleCount > 0 && (
+              <Button
+                kind="ghost"
+                size="sm"
+                icon={showComments ? "EyeOff" : "Eye"}
+                onClick={() => setShowOverride(!showComments)}
+              >
+                {t(showComments ? "diff.hideComments" : "diff.showComments", { count: toggleCount })}
+              </Button>
+            )}
+          </div>
         }
       >
         {t("diff.title", { count: filesCount })}
       </SectionLabel>
-      <DiffViewer files={files} commenting={commenting} />
+      {!reviewed && <p style={s.note}>{t("smartDiff.noReviewYet")}</p>}
+      {order === "smart" && smartLoading ? (
+        // Don't mount the flat list while grouping loads: the FileCards would remount (and lose state) once it arrives.
+        <p style={s.note}>{t("smartDiff.loading")}</p>
+      ) : groups ? (
+        <div style={s.groups}>
+          {groups.map((g) => (
+            <SmartDiffGroup
+              key={g.role}
+              role={g.role}
+              files={g.files}
+              flaggedCount={g.flaggedCount}
+              showFlagged={reviewed}
+              commenting={commenting}
+              findings={findings}
+            />
+          ))}
+        </div>
+      ) : (
+        <DiffViewer files={files} commenting={commenting} findings={findings} />
+      )}
     </section>
   );
 }
