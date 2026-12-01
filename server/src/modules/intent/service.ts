@@ -1,3 +1,4 @@
+import { IntentFailureReason } from '@devdigest/shared';
 import type {
   IntentSource,
   LinkedRef,
@@ -6,9 +7,10 @@ import type {
   PrIntentResponse,
   Provider,
 } from '@devdigest/shared';
-import { buildIntentPrompt, deriveIntent, type ReviewIntent } from '@devdigest/reviewer-core';
+import { buildIntentPrompt, deriveIntent, LlmTimeoutError, StructuredOutputError, type ReviewIntent } from '@devdigest/reviewer-core';
 import { defaultFeatureModel, resolveFeatureModel } from '../settings/feature-models.js';
-import { NotFoundError } from '../../platform/errors.js';
+import { ConfigError, ExternalServiceError, NotFoundError } from '../../platform/errors.js';
+import { TimeoutError } from '../../platform/resilience.js';
 import { applyBudget } from './budget.js';
 import { codeConfidence, finalConfidence } from './confidence.js';
 import type {
@@ -22,22 +24,54 @@ import { changedDocRefs, parseReferences } from './references.js';
 import { resolveReferences } from './resolvers.js';
 
 const CLASSIFIER_TIMEOUT_MS = 60_000;
-const MAX_PROVIDER_TEXT = 300;
+const MAX_LOG_TEXT = 300;
 
 /** A derivation never rejects: it ends in a stored record or a short safe reason. */
-type Outcome = { ok: true; record: PrIntentRecord } | { ok: false; reason: string };
+type Outcome = { ok: true; record: PrIntentRecord } | { ok: false; reason: IntentFailureReason };
 
 const DERIVING: PrIntentResponse = { status: 'deriving', intent: null };
 
-/** Short, safe error text: whitespace collapsed, key-looking tokens masked, provider text capped. */
-function safeError(err: unknown): string {
+/** The classifier call failed (as opposed to loading/resolving/storing); keeps the original on `cause`. */
+class ClassifierCallError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'ClassifierCallError';
+  }
+}
+
+/** Log text: whitespace collapsed, key/token-looking strings masked, capped. Never sent to clients. */
+function safeLogText(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  const text = raw
+  return raw
     .replace(/\s+/g, ' ')
     .replace(/\b(?:sk|pk|key|token)[-_][\w-]{6,}/gi, '[redacted]')
-    .slice(0, MAX_PROVIDER_TEXT);
-  return `Intent derivation failed: ${text}`;
+    .replace(/\bgh[pousr]_[A-Za-z0-9]+/g, '[redacted]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]+/g, '[redacted]')
+    .slice(0, MAX_LOG_TEXT);
 }
+
+/** Maps a caught error to the fixed code the API exposes. */
+function failureReason(err: unknown): IntentFailureReason {
+  if (err instanceof ClassifierCallError) {
+    // Classifier phase only: the phase decides, not the class (an adapter's ExternalServiceError is a provider error here).
+    const inner = err.cause;
+    if (inner instanceof ConfigError) return 'no_provider_key';
+    if (inner instanceof StructuredOutputError) return 'invalid_output';
+    if (inner instanceof TimeoutError || inner instanceof LlmTimeoutError) return 'timeout';
+    return 'provider_error';
+  }
+  // Preparation/store phase. Resolvers already turn per-source GitHub failures (incl. "not
+  // connected") into missing_context, so only a failure loading the PR itself lands here.
+  // A ConfigError here comes from settings (e.g. feature-model resolution), not GitHub.
+  if (err instanceof ExternalServiceError) return 'github_unavailable';
+  if (err instanceof TimeoutError) return 'timeout';
+  return 'internal';
+}
+
+const storedReason = (code: string): IntentFailureReason => {
+  const parsed = IntentFailureReason.safeParse(code);
+  return parsed.success ? parsed.data : 'internal';
+};
 
 /** A reference for logs: query string and fragment (where tokens live) removed. */
 const stripQuery = (ref: string): string => ref.split(/[?#]/, 1)[0] ?? '';
@@ -65,7 +99,7 @@ export class IntentService implements IntentPort {
       void this.start(workspaceId, ctx, log);
       return DERIVING;
     }
-    if (row.status === 'failed') return { status: 'failed', intent: null, error: row.error };
+    if (row.status === 'failed') return { status: 'failed', intent: null, reason: storedReason(row.error) };
     return { status: row.record.head_sha === ctx.headSha ? 'ready' : 'stale', intent: row.record };
   }
 
@@ -113,8 +147,11 @@ export class IntentService implements IntentPort {
       choice = await resolveFeatureModel(this.deps.settings, workspaceId, 'review_intent');
       return { ok: true, record: await this.classify(ctx, choice, log) };
     } catch (err) {
-      const reason = safeError(err);
-      log?.warn({ prId: ctx.id, provider: choice.provider, model: choice.model, error: reason }, 'intent derivation failed');
+      const reason = failureReason(err);
+      log?.warn(
+        { prId: ctx.id, provider: choice.provider, model: choice.model, reason, error: safeLogText(err) },
+        'intent derivation failed',
+      );
       try {
         await this.deps.store.saveFailed({
           prId: ctx.id,
@@ -124,7 +161,7 @@ export class IntentService implements IntentPort {
           error: reason,
         });
       } catch (saveErr) {
-        log?.error({ prId: ctx.id, error: safeError(saveErr) }, 'saving failed intent row failed');
+        log?.error({ prId: ctx.id, error: safeLogText(saveErr) }, 'saving failed intent row failed');
       }
       return { ok: false, reason };
     }
@@ -168,13 +205,17 @@ export class IntentService implements IntentPort {
     const missing: MissingContext[] = resolution.missing;
 
     const prompt = buildIntentPrompt({ ...budget.input, missing });
-    const llm = await this.deps.llm(choice.provider);
+    const llm = await this.deps.llm(choice.provider).catch((err: unknown) => {
+      throw new ClassifierCallError(err);
+    });
     const derived = await deriveIntent({
       llm,
       model: choice.model,
       prompt,
       sentIds: prompt.sections.map((s) => s.id),
       timeoutMs: CLASSIFIER_TIMEOUT_MS,
+    }).catch((err: unknown) => {
+      throw new ClassifierCallError(err);
     });
 
     const keyRefs = [...refs.filter((r) => r.key).map((r) => r.ref), ...ctx.linkedRefs.map(linkedIssueRef)];

@@ -173,7 +173,7 @@ d('M3 intent API (Testcontainers pg)', () => {
     await app.close();
   });
 
-  it('a classifier failure is a `failed` response with a short error and a failed row, not a 5xx', async () => {
+  it('a classifier failure is a `failed` response with a reason code and a failed row, not a 5xx', async () => {
     const { app, llm } = await makeApp();
     llm.completeStructured = async () => {
       throw new Error('upstream 503 ' + 'q'.repeat(2000));
@@ -184,13 +184,13 @@ d('M3 intent API (Testcontainers pg)', () => {
     const { res, body } = await pollUntilSettled(app, pr.id);
     expect(res.statusCode).toBe(200);
     const parsed = PrIntentResponse.parse(body);
-    expect(parsed).toMatchObject({ status: 'failed', intent: null });
-    expect((parsed.error ?? '').length).toBeGreaterThan(0);
-    expect((parsed.error ?? '').length).toBeLessThanOrEqual(400);
+    expect(parsed).toEqual({ status: 'failed', intent: null, reason: 'provider_error' });
+    if (parsed.status !== 'failed') throw new Error('unreachable');
+    expect(JSON.stringify(body)).not.toContain('qqqq'); // provider text never reaches the client
 
     const [row] = await pg.handle.db.select().from(t.prIntent).where(eq(t.prIntent.prId, pr.id));
     expect(row).toMatchObject({ status: 'failed', headSha: 'a1b2c3d4' });
-    expect(row!.error).toBe(parsed.error);
+    expect(row!.error).toBe(parsed.reason);
 
     await app.close();
   });

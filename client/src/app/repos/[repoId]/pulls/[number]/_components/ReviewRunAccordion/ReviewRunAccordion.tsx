@@ -115,6 +115,7 @@ export function ReviewRunAccordion({
                 findingsCount={findings.length}
                 blockers={blockers}
                 agentName={review.agent_name}
+                scopeFiltered={run?.scope_filtered}
                 cost={
                   run?.status === "done"
                     ? { costUsd: run.cost_usd, tokensIn: run.tokens_in, tokensOut: run.tokens_out }

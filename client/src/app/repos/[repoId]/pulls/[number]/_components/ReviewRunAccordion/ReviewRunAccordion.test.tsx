@@ -78,6 +78,14 @@ describe("ReviewRunAccordion", () => {
     expect(screen.getByText(/\$0\.012/)).toBeInTheDocument();
   });
 
+  it("tells the reader how many out-of-scope comments the run filtered", () => {
+    renderAccordion({
+      defaultOpen: true,
+      run: runSummary({ run_id: "run-rv1", scope_filtered: 2 }),
+    });
+    expect(screen.getByText("2 out-of-scope comments filtered")).toBeInTheDocument();
+  });
+
   it("deletes the review only after confirmation, without toggling", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const { user } = renderAccordion();

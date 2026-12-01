@@ -9,7 +9,8 @@
     "replyToAuthor": "Reply to author",
     "replyPlaceholder": "Reply to the author about this finding…",
     "sendReply": "Send reply",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "outOfScope": "Outside PR scope"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",
@@ -26,7 +27,8 @@
     "comment": "Comment",
     "findingsCount": "{count} findings",
     "blockers": " · {count} blockers",
-    "prScore": "PR SCORE"
+    "prScore": "PR SCORE",
+    "scopeFiltered": "{count, plural, one {# out-of-scope comment} other {# out-of-scope comments}} filtered"
   },
   "panel": {
     "hideLowConfidence": "Hide low confidence",
@@ -181,5 +183,56 @@
     "title": "Files changed · {count} files",
     "showComments": "Show comments ({count})",
     "hideComments": "Hide comments ({count})"
+  },
+  "intent": {
+    "title": "Intent",
+    "inScope": "In scope",
+    "outOfScope": "Out of scope",
+    "noneStated": "Nothing stated",
+    "confidence": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    },
+    "sources": "Sources",
+    "missing": "Missing context",
+    "missingItem": "{ref} — {reason}",
+    "loadFailed": "Couldn't load the intent",
+    "retry": "Retry",
+    "sourceKind": {
+      "title": "PR title",
+      "description": "Description",
+      "files": "Changed files",
+      "issue": "Issue",
+      "pull": "Pull request",
+      "repo_doc": "Repo doc",
+      "changed_doc": "Changed doc",
+      "github_doc": "GitHub doc",
+      "gist": "Gist",
+      "web_doc": "Web page"
+    },
+    "sourceStatus": {
+      "used": "read",
+      "truncated": "truncated",
+      "unavailable": "unavailable"
+    },
+    "derived": "{model} · derived {when}",
+    "rederive": "Re-derive",
+    "deriving": "Deriving intent…",
+    "none": "No intent derived yet.",
+    "stale": "PR updated since the intent was derived",
+    "titleOnly": "No description — intent inferred from the title and changed files",
+    "failed": {
+      "no_provider_key": "No API key is configured for the intent model. Add one in <settings>Settings → API keys</settings>.",
+      "provider_error": "The model provider returned an error. Try again in a moment.",
+      "timeout": "The intent model took too long to answer. Try again.",
+      "invalid_output": "The intent model returned an unusable answer. Try again.",
+      "github_unavailable": "GitHub could not be reached to read the linked sources.",
+      "internal": "Deriving the intent failed unexpectedly."
+    },
+    "strip": {
+      "label": "Intent",
+      "details": "Details"
+    }
   }
 }

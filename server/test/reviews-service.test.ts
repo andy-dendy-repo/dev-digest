@@ -216,11 +216,11 @@ function skillFixture(name: string, version = 1): Skill {
  * M3 Step 13 — the executor's new dependency `intent: Pick<IntentPort, 'forReview'>`
  * (`modules/intent/ports.ts`). Assumed signature, as in the Step 12 tests:
  *   forReview(workspaceId, prId, log?) → Promise<{ intent?: ReviewIntent; record?: PrIntentRecord;
- *     origin: 'stored' | 'stale' | 'derived' | 'unavailable'; reason?: string }>
+ *     origin: 'stored' | 'stale' | 'derived' | 'unavailable'; reason?: IntentFailureReason }>
  * Tests that don't care about intent get a stub that reports it unavailable.
  */
 const noIntent: Pick<IntentPort, 'forReview'> = {
-  forReview: async () => ({ origin: 'unavailable', reason: 'not configured in this test' }),
+  forReview: async () => ({ origin: 'unavailable', reason: 'no_provider_key' }),
 };
 
 function makeExecutor(
@@ -530,7 +530,7 @@ describe('ReviewRunExecutor × intent (M3)', () => {
 
   it.each([
     ['forReview rejects', { forReview: async () => { throw new Error('boom'); } } as Pick<IntentPort, 'forReview'>],
-    ['forReview reports it unavailable', fakeIntent({ origin: 'unavailable', reason: 'classifier failed' }).intent],
+    ['forReview reports it unavailable', fakeIntent({ origin: 'unavailable', reason: 'provider_error' }).intent],
   ])('%s: the run still completes without intent and without the scope filter', async (_name, intent) => {
     const llm = new MockLLMProvider('openai', { structured: REVIEW_WITH_SCOPE });
     const { executor, uow, runs } = makeExecutor({ llm, intent });

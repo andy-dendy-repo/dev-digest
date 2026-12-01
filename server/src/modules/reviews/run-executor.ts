@@ -1,4 +1,4 @@
-import type { Agent, PromptAssembly, Provider, Review, RunTrace, Skill, UnifiedDiff } from '@devdigest/shared';
+import type { Agent, IntentSourceKind, PromptAssembly, Provider, Review, RunTrace, Skill, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers, formatSkillBlock, type ReviewIntent } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import { PersistenceError } from '../../platform/errors.js';
@@ -21,7 +21,7 @@ export type { Logger } from './ports.js';
 type ResolvedIntent = { intent?: ReviewIntent; specsRead: string[] };
 
 /** Source kinds that are documents (plans/specs), as opposed to issues. */
-const DOC_KINDS = new Set(['repo_doc', 'changed_doc', 'github_doc', 'gist', 'web_doc']);
+const DOC_KINDS: ReadonlySet<IntentSourceKind> = new Set<IntentSourceKind>(['repo_doc', 'changed_doc', 'github_doc', 'gist', 'web_doc']);
 
 // A reduced "Review per file" — same schema as Review (the model returns a small
 // Review per file; we merge findings + take the worst verdict / mean score).
@@ -386,23 +386,21 @@ export class ReviewRunExecutor implements RunExecutor {
         () => this.deps.intent.forReview(workspaceId, pull.id, logger),
         { kind: 'tool' },
       );
-      const { intent, record } = res;
-      if (res.origin === 'unavailable' || !intent) {
+      if (res.origin === 'unavailable') {
         runLog.info('Intent unavailable — reviewing without intent and scope filter');
         return none;
       }
-      if (record) {
-        const sources = record.sources.length;
-        const missing = record.missing_context.length;
-        runLog.info(
-          res.origin === 'derived'
-            ? `Intent: derived (${record.model}, confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`
-            : res.origin === 'stale'
-              ? `Intent: stale (derived for ${record.head_sha.slice(0, 7)}, ${ageText(record.derived_at)})`
-              : `Intent: stored (confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`,
-        );
-      }
-      const specsRead = (record?.sources ?? [])
+      const { intent, record } = res;
+      const sources = record.sources.length;
+      const missing = record.missing_context.length;
+      runLog.info(
+        res.origin === 'derived'
+          ? `Intent: derived (${record.model}, confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`
+          : res.origin === 'stale'
+            ? `Intent: stale (derived for ${record.head_sha.slice(0, 7)}, ${ageText(record.derived_at)})`
+            : `Intent: stored (confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`,
+      );
+      const specsRead = record.sources
         .filter((s) => DOC_KINDS.has(s.kind) && s.status !== 'unavailable')
         .map((s) => s.ref);
       return { intent, specsRead };

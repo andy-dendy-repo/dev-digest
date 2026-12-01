@@ -7,7 +7,7 @@ import { seed } from '../src/db/seed.js';
 import { MockLLMProvider, MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
-import type { Review } from '@devdigest/shared';
+import type { PrIntentRecord, Review } from '@devdigest/shared';
 import type { IntentPort } from '../src/modules/intent/ports.js';
 
 const hasDocker = await dockerAvailable();
@@ -411,7 +411,21 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     };
 
     // intent present → the out-of-scope nit is filtered and counted
-    const withIntent = await appWithIntent(async () => ({ intent: reviewIntent, origin: 'derived' }));
+    const record: PrIntentRecord = {
+      ...reviewIntent,
+      pr_id: 'pr-intent',
+      sources: [],
+      missing_context: [],
+      notes: null,
+      head_sha: 'a1b2c3d4',
+      provider: 'openai',
+      model: 'gpt-4.1',
+      tokens_in: 10,
+      tokens_out: 5,
+      cost_usd: null,
+      derived_at: '2026-11-29T10:00:00.000Z',
+    };
+    const withIntent = await appWithIntent(async () => ({ intent: reviewIntent, record, origin: 'derived' }));
     const pr1 = await runAgent(withIntent);
     const runs1 = (await withIntent.inject({ method: 'GET', url: `/pulls/${pr1.id}/runs` })).json();
     expect(runs1).toHaveLength(1);
@@ -423,7 +437,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
     await withIntent.close();
 
     // intent unavailable → review runs unfiltered, nothing counted
-    const noIntent = await appWithIntent(async () => ({ origin: 'unavailable', reason: 'classifier failed' }));
+    const noIntent = await appWithIntent(async () => ({ origin: 'unavailable', reason: 'provider_error' }));
     const pr2 = await runAgent(noIntent);
     const runs2 = (await noIntent.inject({ method: 'GET', url: `/pulls/${pr2.id}/runs` })).json();
     expect(runs2[0].status).toBe('done');

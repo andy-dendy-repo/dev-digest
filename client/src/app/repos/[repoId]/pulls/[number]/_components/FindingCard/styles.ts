@@ -39,6 +39,7 @@ export const s = {
     textDecoration: dismissed ? "line-through" : "none",
   }),
   acceptedTag: { fontSize: 12, fontWeight: 600, color: "var(--ok)" } satisfies CSSProperties,
+  outOfScopeTag: { fontSize: 12, fontWeight: 600, color: "var(--warn)" } satisfies CSSProperties,
   dismissedTag: {
     fontSize: 12,
     fontWeight: 600,

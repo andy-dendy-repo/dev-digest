@@ -22,16 +22,10 @@ import { ApiError } from "@/lib/api";
 import { acceptedIds, evidenceUrl } from "../../helpers";
 import { ConventionCard } from "../ConventionCard";
 import { ConventionSkillModal } from "../ConventionSkillModal";
+import { clampNow } from "@/lib/relative-time";
 import { s } from "./styles";
 
 const SKELETON_CARDS = 3;
-
-/** `now`, but never before `iso`: a scan that ended after the last tick still reads "now", not "in 40 seconds". */
-function latest(now: Date, iso: string): Date {
-  const t = Date.parse(iso);
-  return t > now.getTime() ? new Date(t) : now;
-}
-
 
 export function ConventionsView({ repoId }: { repoId: string }) {
   const t = useTranslations("conventions");
@@ -72,7 +66,7 @@ export function ConventionsView({ repoId }: { repoId: string }) {
     ? hasRun
       ? [
           t("page.candidateCount", { count: candidates.length }),
-          lastScan ? t("page.lastScan", { when: format.relativeTime(new Date(lastScan), latest(now, lastScan)) }) : null,
+          lastScan ? t("page.lastScan", { when: format.relativeTime(new Date(lastScan), clampNow(lastScan, now)) }) : null,
         ]
           .filter(Boolean)
           .join(" · ")

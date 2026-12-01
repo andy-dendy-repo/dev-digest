@@ -10,6 +10,7 @@ import type {
   DocFetcher,
   GitClient,
   GitHubClient,
+  IntentFailureReason,
   LLMProvider,
   LinkedRef,
   PrIntentRecord,
@@ -65,7 +66,7 @@ export interface IntentStore {
   get(prId: string): Promise<StoredIntent | undefined>;
   /** Upsert on `pr_id`. */
   saveReady(record: PrIntentRecord): Promise<void>;
-  /** Upsert on `pr_id`; `error` is already short and safe. */
+  /** Upsert on `pr_id`; `error` holds an `IntentFailureReason` code. */
   saveFailed(row: { prId: string; headSha: string; provider: string; model: string; error: string }): Promise<void>;
 }
 
@@ -79,13 +80,9 @@ export interface IntentServiceDeps {
   countTokens: (text: string) => number;
 }
 
-export interface ForReviewResult {
-  intent?: ReviewIntent;
-  record?: PrIntentRecord;
-  origin: 'stored' | 'stale' | 'derived' | 'unavailable';
-  /** Short, safe reason when `origin` is `unavailable`. */
-  reason?: string;
-}
+export type ForReviewResult =
+  | { origin: 'stored' | 'stale' | 'derived'; intent: ReviewIntent; record: PrIntentRecord }
+  | { origin: 'unavailable'; reason: IntentFailureReason };
 
 export interface IntentPort {
   /** Stored intent, or `deriving` (a background derivation was started when there was none). */

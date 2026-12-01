@@ -7,6 +7,7 @@ import type { ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
 import { RunHistory } from "../RunHistory";
 import { ReviewRunAccordion, type ReviewRunAccordionHandle } from "../ReviewRunAccordion";
 import { findingsByRun, lethalTrifectaFindings, runsById } from "./helpers";
+import { IntentStrip } from "../IntentStrip";
 import { LiveRunSection } from "./LiveRunSection";
 import { LethalTrifectaBanner } from "./LethalTrifectaBanner";
 import { s } from "./styles";
@@ -45,6 +46,7 @@ export function FindingsTab({
 
   return (
     <section>
+      <IntentStrip />
       {running && <LiveRunSection runIds={liveRunIds} onOpenTrace={onOpenTrace} onRunDone={onRunDone} />}
 
       <LethalTrifectaBanner count={lethalTrifectaFindings(reviews).length} />

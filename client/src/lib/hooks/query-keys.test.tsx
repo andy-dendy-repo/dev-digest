@@ -7,6 +7,7 @@ import { useRefreshRepo, repoKeys } from "./repos";
 import { pullKeys } from "./pulls";
 import { useTestConnection, settingsKeys } from "./settings";
 import { agentKeys, providerModelKeys } from "./agents";
+import { intentKeys } from "./intent";
 import { skillKeys, useUpdateSkill } from "./skills";
 
 vi.mock("@/lib/api", () => ({
@@ -28,7 +29,7 @@ function setup(keys: readonly (readonly unknown[])[]) {
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
   const isInvalidated = (key: readonly unknown[]) => qc.getQueryState(key)?.isInvalidated ?? false;
-  return { wrapper, isInvalidated };
+  return { qc, wrapper, isInvalidated };
 }
 
 describe("mutations invalidate through the key factories", () => {
@@ -98,5 +99,17 @@ describe("mutations invalidate through the key factories", () => {
     expect(isInvalidated(agentKeys.list())).toBe(true);
     expect(isInvalidated(agentKeys.detail("a1"))).toBe(true);
     expect(isInvalidated(skillKeys.detail("s2"))).toBe(false);
+  });
+
+  it("intent is its own root: invalidating pulls or runs leaves it alone", () => {
+    const { qc, isInvalidated } = setup([intentKeys.byPr("pr-1"), pullKeys.detail("pr-1"), runKeys.history("pr-1")]);
+
+    qc.invalidateQueries({ queryKey: pullKeys.all });
+    qc.invalidateQueries({ queryKey: runKeys.all });
+
+    expect(isInvalidated(pullKeys.detail("pr-1"))).toBe(true);
+    expect(isInvalidated(intentKeys.byPr("pr-1"))).toBe(false);
+    qc.invalidateQueries({ queryKey: intentKeys.all });
+    expect(isInvalidated(intentKeys.byPr("pr-1"))).toBe(true);
   });
 });

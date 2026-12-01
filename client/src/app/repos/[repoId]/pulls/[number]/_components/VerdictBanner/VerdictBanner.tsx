@@ -18,6 +18,7 @@ export function VerdictBanner({
   blockers,
   agentName,
   cost,
+  scopeFiltered,
 }: {
   verdict: Verdict;
   summary: string | null;
@@ -27,6 +28,8 @@ export function VerdictBanner({
   agentName?: string | null;
   /** Cost/tokens of the run behind this review; omitted → no cost shown. */
   cost?: { costUsd: number | null; tokensIn: number | null; tokensOut: number | null };
+  /** Out-of-scope comments the scope filter dropped in this run; hidden when 0 or null. */
+  scopeFiltered?: number | null;
 }) {
   const t = useTranslations("prReview");
   const m = VERDICT_META[verdict] ?? VERDICT_META.comment;
@@ -46,6 +49,11 @@ export function VerdictBanner({
           {agentName && (
             <Badge color="var(--accent-text)" bg="var(--accent-bg)" icon="Cpu">
               {agentName}
+            </Badge>
+          )}
+          {scopeFiltered != null && scopeFiltered > 0 && (
+            <Badge color="var(--warn)" bg="var(--warn-bg)" icon="Filter">
+              {t("verdict.scopeFiltered", { count: scopeFiltered })}
             </Badge>
           )}
           {cost && (

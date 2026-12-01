@@ -50,4 +50,13 @@ describe("FindingCard (smoke, both themes)", () => {
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onAction).toHaveBeenCalledWith("dismiss");
   });
+
+  it("marks only out-of-scope findings with the Outside PR scope badge", () => {
+    const { rerender } = renderWithIntl(<FindingCard f={{ ...FINDING, scope: "out" }} />);
+    expect(screen.getByText("Outside PR scope")).toBeInTheDocument();
+    rerender(<FindingCard f={{ ...FINDING, scope: "in" }} />);
+    expect(screen.queryByText("Outside PR scope")).not.toBeInTheDocument();
+    rerender(<FindingCard f={FINDING} />);
+    expect(screen.queryByText("Outside PR scope")).not.toBeInTheDocument();
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
-import { finding, review, runSummary } from "../test-fixtures";
+import { finding, intentRecord, review, runSummary } from "../test-fixtures";
 
 const { cancel, deleteReview, findingAction } = vi.hoisted(() => ({
   cancel: vi.fn(),
@@ -14,6 +14,9 @@ vi.mock("@/lib/hooks/reviews", () => ({
   useDeleteReview: () => ({ mutate: deleteReview, isPending: false }),
   useFindingAction: () => ({ mutate: findingAction, isPending: false }),
 }));
+
+const intentState = vi.hoisted(() => ({ data: undefined as unknown }));
+vi.mock("@/lib/hooks/intent", () => ({ usePrIntent: () => ({ data: intentState.data }) }));
 
 import { FindingsTab } from "./FindingsTab";
 import { PrProvider } from "../pr-context";
@@ -43,6 +46,7 @@ function renderTab(props: Props = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  intentState.data = undefined;
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -111,5 +115,17 @@ describe("FindingsTab", () => {
     });
     await user.click(screen.getByRole("button", { name: "Delete run" }));
     expect(onDelete).toHaveBeenCalledWith("run-x");
+  });
+
+  it("shows the intent strip with text, confidence and a link to Overview once the intent is ready", () => {
+    const first = renderTab();
+    expect(screen.queryByText("Details")).not.toBeInTheDocument();
+    first.unmount();
+
+    intentState.data = { status: "ready", intent: intentRecord({ confidence: "medium" }) };
+    renderTab();
+    expect(screen.getByText("Add per-key rate limit overrides to the public API.")).toBeInTheDocument();
+    expect(screen.getByText("Medium confidence")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Details" })).toHaveAttribute("href", expect.stringContaining("tab=overview"));
   });
 });
