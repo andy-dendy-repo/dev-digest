@@ -55,9 +55,9 @@ Seams we reuse:
 - **No-intent requests stay byte-identical, including the JSON schema.** Shared `Finding` gains `scope: FindingScope.nullish()`. Without intent the engine sends `Review` with `findings: Finding.omit({scope:true})`; with intent it sends `Finding.extend({scope: FindingScope})`. `schemaName` stays `'Review'`. A file snapshot taken before the change guards both. Rejected: always sending `scope` (changes today's request).
 - **`INTENT_USAGE_RULES` (trusted) is appended to the system message after `INJECTION_GUARD`, only when intent is present.** The intent block is `## PR intent` + `wrapUntrusted('pr-intent', …)`, placed right after `## PR description`. Rejected: putting the rules in the user message (that is the untrusted channel).
 - **The classifier output adds an optional `confidence`.** Code takes `min(code, model)`, so the model can only lower it, as spec §4 requires. `in_scope`/`out_of_scope` are capped at 8 in code (`slice`), not with Zod `.max`. Rejected: `.max(8)`, because `maxItems` support in strict json_schema varies by provider.
-- **`sources` lists every attempted reference with its status; `missing_context` repeats exactly the `unavailable` ones.** The invariant: refs = used/truncated sources ∪ `missing_context`, with no overlap. Over-limit refs become `unavailable` with reason `limit: …`.
+- **`sources` lists every attempted reference with its status; `missing_context` repeats exactly the `unavailable` ones.** Exception (slice a2): references that were never attempted (unresolvable `Spec:` text, and bare repo-relative paths found in another repo's issue) appear only in `missing_context` with a reason, because there is no source to attempt. The invariant (every reference lands in sources XOR missing_context) still holds. The invariant: refs = used/truncated sources ∪ `missing_context`, with no overlap. Over-limit refs become `unavailable` with reason `limit: …`.
 - **`pull` refs resolve through the existing `getIssue`**, since GitHub's issues API returns a PR's title and body. Rejected: a new `pulls.get` port method.
-- **`repo_doc`** is read with `fetchPullHead` then `readFileAt(head_sha)`. When the repo isn't cloned or git fails, it falls back to `getContent(owner, repo, head_sha, path)`. Either way it reads the PR's version.
+- **`repo_doc`** is read with `fetchPullHead` then `readFileAt(head_sha)`. When the repo isn't cloned or git fails, it falls back to `getContent(repo, head_sha, path)`. Either way it reads the PR's version.
 - **`readFileAt` uses `git cat-file`.** The ref must match `^[0-9a-f]{7,40}$`. The path is normalised; absolute paths, `..`, NUL and a leading `-` are rejected. Size is capped at 1 MB with `cat-file -s`. A missing file returns `null`.
 - **DocFetcher is an infrastructure adapter in `adapters/doc-fetcher/`**, with the `DocFetcher` port in `vendor/shared/adapters.ts`. The IP policy and HTML→text code live inside the adapter, because they need `node:net`. Tests inject a lookup, policy and ports.
   - Defaults: http/https only; ports 80/443; ≤3 redirects with each hop re-validated; 5 s socket timeout with `req.destroy()` (a real abort); stop at 1 MB and mark `truncated`.
@@ -205,7 +205,7 @@ Stacked, in this order. Each branch is cut from the previous one. Commits and PR
   - rsync.
 - Change:
   - `getClosingIssues(repo,n): Promise<LinkedRef[]>`: `octokit.graphql` `closingIssuesReferences(first:10)`.
-  - `getContent(owner,repo,ref,path): Promise<string>`: `repos.getContent` with `Accept: application/vnd.github.raw+json`; reject over 1 MB.
+  - `getContent(repo: RepoRef, ref, path): Promise<string>` (changed from `(owner, repo, …)` in slice a2, review F7): `GET …/contents/{+path}` after validating owner/repo/ref/path and encoding each segment with `Accept: application/vnd.github.raw+json`; reject over 1 MB.
   - `getGist(id)`: `{files:{filename,content,truncated}[]}`.
   - All three go through `this.call` (errors become `ExternalServiceError`).
   - `resolveLinkedIssue` uses the pure `closingIssueNumbers(body, repo)`: closing keywords (`close[sd]?|fix(e[sd])?|resolve[sd]?`) + `#N` / `o/r#N` / issue URL only.

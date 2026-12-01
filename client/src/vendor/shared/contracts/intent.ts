@@ -34,7 +34,7 @@ export const IntentSource = z.object({
   ref: z.string(),
   title: z.string().nullish(),
   status: IntentSourceStatus,
-  chars: z.number().int(),
+  chars: z.number().int().nonnegative(),
   reason: z.string().nullish(),
 });
 export type IntentSource = z.infer<typeof IntentSource>;
@@ -67,8 +67,8 @@ export const PrIntentRecord = Intent.extend({
   head_sha: z.string(),
   provider: z.string(),
   model: z.string(),
-  tokens_in: z.number().int(),
-  tokens_out: z.number().int(),
+  tokens_in: z.number().int().nonnegative(),
+  tokens_out: z.number().int().nonnegative(),
   cost_usd: z.number().nullable(),
   derived_at: z.string(),
 });
@@ -76,10 +76,10 @@ export type PrIntentRecord = z.infer<typeof PrIntentRecord>;
 
 /** `GET /pulls/:id/intent`. `intent` is a record only when status is ready/stale, null otherwise. */
 export const PrIntentResponse = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('ready'), intent: PrIntentRecord, error: z.string().nullish() }),
-  z.object({ status: z.literal('stale'), intent: PrIntentRecord, error: z.string().nullish() }),
-  z.object({ status: z.literal('none'), intent: z.null(), error: z.string().nullish() }),
-  z.object({ status: z.literal('deriving'), intent: z.null(), error: z.string().nullish() }),
-  z.object({ status: z.literal('failed'), intent: z.null(), error: z.string().nullish() }),
+  z.object({ status: z.literal(IntentStatus.enum.ready), intent: PrIntentRecord, error: z.string().nullish() }),
+  z.object({ status: z.literal(IntentStatus.enum.stale), intent: PrIntentRecord, error: z.string().nullish() }),
+  z.object({ status: z.literal(IntentStatus.enum.none), intent: z.null(), error: z.string().nullish() }),
+  z.object({ status: z.literal(IntentStatus.enum.deriving), intent: z.null(), error: z.string().nullish() }),
+  z.object({ status: z.literal(IntentStatus.enum.failed), intent: z.null(), error: z.string().nullish() }),
 ]);
 export type PrIntentResponse = z.infer<typeof PrIntentResponse>;

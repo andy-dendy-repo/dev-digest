@@ -77,7 +77,7 @@ export const RunStats = z.object({
   findings: z.number().int(),
   grounding: z.string(),
   // Out-of-scope findings dropped or collapsed by the scope filter (M3).
-  scope_filtered: z.number().int().nullish(),
+  scope_filtered: z.number().int().nonnegative().nullish(),
 });
 export type RunStats = z.infer<typeof RunStats>;
 
@@ -127,7 +127,7 @@ export const RunSummary = z.object({
   score: z.number().int().nullable(),
   blockers: z.number().int().nullable(),
   // Out-of-scope findings filtered in this run (from the trace stats); null when unknown.
-  scope_filtered: z.number().int().nullish(),
+  scope_filtered: z.number().int().nonnegative().nullish(),
 });
 export type RunSummary = z.infer<typeof RunSummary>;
 

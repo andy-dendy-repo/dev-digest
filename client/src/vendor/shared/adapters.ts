@@ -174,12 +174,35 @@ export interface GitHubClient {
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** Issues/PRs GitHub reports as closed by PR `n` (GraphQL `closingIssuesReferences`). */
   getClosingIssues(repo: RepoRef, n: number): Promise<LinkedRef[]>;
-  /** Raw text of `path` at `ref` in `owner/repo`. Rejects files above 1 MB. */
-  getContent(owner: string, repo: string, ref: string, path: string): Promise<string>;
+  /** Raw text of `path` at `ref` in `repo`. Rejects files above 1 MB. */
+  getContent(repo: RepoRef, ref: string, path: string): Promise<string>;
   /** A gist's files (content may be truncated by GitHub; see `truncated`). */
   getGist(id: string): Promise<GistContent>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+}
+
+// ---------- DocFetcher (SSRF-safe web documents) ----------
+/** Why a linked web document could not be read. Fixed vocabulary; never raw error text. */
+export type DocFetchFailure =
+  | 'blocked_address'
+  | 'unsupported_scheme'
+  | 'blocked_port'
+  | 'too_many_redirects'
+  | 'timeout'
+  | 'requires_auth'
+  | 'http_error'
+  | 'unsupported_format'
+  | 'no_readable_content'
+  | 'network_error';
+
+export type DocFetchResult =
+  | { ok: true; text: string; truncated: boolean }
+  | { ok: false; reason: DocFetchFailure };
+
+export interface DocFetcher {
+  /** Readable text of a public web page. Never throws; failures are `{ ok: false }`. */
+  fetchText(url: string): Promise<DocFetchResult>;
 }
 
 // ---------- Git (simple-git, heavy) ----------

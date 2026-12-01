@@ -74,6 +74,42 @@ describe('OctokitGitHubClient.getClosingIssues (GraphQL closingIssuesReferences)
     const client = new OctokitGitHubClient('tok', { fetch: fn });
     await expect(client.getClosingIssues(REPO, 1)).resolves.toEqual([]);
   });
+
+  it('keeps only complete nodes and does not throw on a partial GraphQL payload', async () => {
+    const { fn } = stubFetch(() =>
+      json({
+        data: {
+          repository: {
+            pullRequest: {
+              closingIssuesReferences: {
+                nodes: [
+                  null,
+                  { number: 1 }, // no repository
+                  { number: 2, repository: { name: 'api' } }, // no owner
+                  { number: 3, repository: { name: 'api', owner: {} } }, // no login
+                  { repository: { name: 'api', owner: { login: 'acme' } } }, // no number
+                  { number: 4, repository: { name: 'api', owner: { login: 'acme' } } },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    );
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+    await expect(client.getClosingIssues(REPO, 1)).resolves.toEqual([{ owner: 'acme', repo: 'api', number: 4 }]);
+  });
+
+  it.each([
+    ['missing pullRequest', { repository: {} }],
+    ['null pullRequest', { repository: { pullRequest: null } }],
+    ['missing repository', {}],
+    ['missing nodes', { repository: { pullRequest: { closingIssuesReferences: {} } } }],
+  ])('returns [] for %s', async (_label, data) => {
+    const { fn } = stubFetch(() => json({ data }));
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+    await expect(client.getClosingIssues(REPO, 1)).resolves.toEqual([]);
+  });
 });
 
 describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
@@ -83,7 +119,7 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     );
     const client = new OctokitGitHubClient('tok', { fetch: fn });
 
-    const text = await client.getContent('acme', 'api', 'abc1234', 'specs/a.md');
+    const text = await client.getContent(REPO, 'abc1234', 'specs/a.md');
 
     expect(text).toBe('# Spec\nbody\n');
     expect(calls).toHaveLength(1);
@@ -110,7 +146,7 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     const { fn, calls } = stubFetch(() => new Response('x', { status: 200 }));
     const client = new OctokitGitHubClient('tok', { fetch: fn });
 
-    const err = await client.getContent('acme', 'api', ref, path).catch((e: unknown) => e);
+    const err = await client.getContent(REPO, ref, path).catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(ValidationError);
     expect(calls).toHaveLength(0);
@@ -127,7 +163,7 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     const { fn, calls } = stubFetch(() => new Response('x', { status: 200 }));
     const client = new OctokitGitHubClient('tok', { fetch: fn });
 
-    const err = await client.getContent(owner, repo, 'abc1234', 'a.md').catch((e: unknown) => e);
+    const err = await client.getContent({ owner, name: repo }, 'abc1234', 'a.md').catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(ValidationError);
     expect(calls).toHaveLength(0);
@@ -137,7 +173,7 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     const { fn, calls } = stubFetch(() => new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } }));
     const client = new OctokitGitHubClient('tok', { fetch: fn });
 
-    await client.getContent('acme', 'api', 'abc1234', 'my docs/ünï.md');
+    await client.getContent(REPO, 'abc1234', 'my docs/ünï.md');
 
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toContain('/repos/acme/api/contents/my%20docs/%C3%BCn%C3%AF.md');
@@ -147,7 +183,7 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     const { fn } = stubFetch(() => json({ message: 'Not Found' }, 404));
     const client = new OctokitGitHubClient('tok', { fetch: fn });
 
-    const err = await client.getContent('acme', 'api', 'abc1234', 'nope.md').catch((e: unknown) => e);
+    const err = await client.getContent(REPO, 'abc1234', 'nope.md').catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(ExternalServiceError);
   });

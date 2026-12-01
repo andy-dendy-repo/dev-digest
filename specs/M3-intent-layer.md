@@ -125,7 +125,7 @@ DB (one new migration; existing migrations untouched):
 
 New ports / adapters:
 - `GitClient.readFileAt(repo, ref, path)`;
-- `GitHubClient.getClosingIssues(repo, n)`, `getContent(owner, repo, ref, path)`, `getGist(id)`;
+- `GitHubClient.getClosingIssues(repo, n)`, `getContent(repo: RepoRef, ref, path)` (path validated, segments encoded), `getGist(id)`;
 - `DocFetcher.fetchText(url)`.
 
 Each has a mock in `server/src/adapters/mocks.ts`.
@@ -173,6 +173,12 @@ P3:
   - `none` is only the client's initial state, because `GET` always starts a derivation;
   - `Intent` keeps its existing field names (`intent`, not `summary`). There is no column rename,
     so the migration only adds columns; `PrBrief.intent` is unaffected.
+- **Accepted risk: cross-repo reads use the configured GitHub token (2026-11-29, user decision).**
+  GitHub references to other repositories (issues, blob files) found in the PR description or in
+  linked-issue bodies are read with the user's token. A PR author who cannot see a private repo the
+  token can read could therefore pull its text into the intent prompt (confused deputy, flagged as
+  a major by the slice-a2 security review). Kept as specified. Revisit options: public-only reads
+  (`repos.get` → `private === false`) or same-owner-only.
 - **No new npm dependencies.** `server/package.json` is `skip-worktree` locally and must not be
   committed (server/AGENTS.md), so `DocFetcher` and the HTML→text step use Node built-ins only.
 - Research (researcher, 2026-11-29):

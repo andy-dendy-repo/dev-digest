@@ -380,13 +380,13 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   async getClosingIssues(repo: RepoRef, n: number): Promise<LinkedRef[]> {
+    interface ClosingNode {
+      number?: number;
+      repository?: { name?: string; owner?: { login?: string } };
+    }
     interface ClosingResponse {
       repository?: {
-        pullRequest?: {
-          closingIssuesReferences?: {
-            nodes?: ({ number: number; repository: { name: string; owner: { login: string } } } | null)[];
-          };
-        };
+        pullRequest?: { closingIssuesReferences?: { nodes?: (ClosingNode | null)[] } };
       };
     }
     const res = await this.call(() =>
@@ -407,19 +407,23 @@ export class OctokitGitHubClient implements GitHubClient {
       ),
     );
     const nodes = res.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
-    return nodes.flatMap((node) =>
-      node ? [{ owner: node.repository.owner.login, repo: node.repository.name, number: node.number }] : [],
-    );
+    return nodes.flatMap((node) => {
+      const owner = node?.repository?.owner?.login;
+      const name = node?.repository?.name;
+      const number = node?.number;
+      return owner && name && typeof number === 'number' ? [{ owner, repo: name, number }] : [];
+    });
   }
 
-  async getContent(owner: string, repo: string, ref: string, path: string): Promise<string> {
-    const safePath = contentPath(owner, repo, ref, path);
+  async getContent(repo: RepoRef, ref: string, path: string): Promise<string> {
+    const { owner, name } = repo;
+    const safePath = contentPath(owner, name, ref, path);
     const res = await this.call(() =>
       withTimeout(
         // `{+path}` keeps the slashes of a nested path (rest.repos.getContent escapes them).
         this.octokit.request('GET /repos/{owner}/{repo}/contents/{+path}', {
           owner,
-          repo,
+          repo: name,
           path: safePath,
           ref,
           headers: { accept: 'application/vnd.github.raw+json' },

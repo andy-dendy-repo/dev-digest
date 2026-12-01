@@ -318,7 +318,7 @@ export class SimpleGitClient implements GitClient {
 /** A git subprocess failure as an ExternalServiceError; the raw error stays on `cause`, not in the message. */
 function gitFailure(message: string, cause: unknown): ExternalServiceError {
   const e = new ExternalServiceError(message);
-  (e as { cause?: unknown }).cause = cause;
+  e.cause = cause;
   return e;
 }
 

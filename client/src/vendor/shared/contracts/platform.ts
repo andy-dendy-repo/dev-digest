@@ -209,7 +209,7 @@ export type IssueMeta = z.infer<typeof IssueMeta>;
 export const LinkedRef = z.object({
   owner: z.string(),
   repo: z.string(),
-  number: z.number().int(),
+  number: z.number().int().positive(),
 });
 export type LinkedRef = z.infer<typeof LinkedRef>;
 

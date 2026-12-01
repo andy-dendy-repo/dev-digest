@@ -6,6 +6,7 @@ import type {
   CodeIndex,
   Embedder,
   LLMProvider,
+  DocFetcher,
 } from '@devdigest/shared';
 import { cpus } from 'node:os';
 import type { AppConfig } from './config.js';
@@ -15,6 +16,7 @@ import { runBus, type RunBus } from './sse.js';
 import { LocalSecretsProvider } from '../adapters/secrets/local.js';
 import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
+import { NodeDocFetcher } from '../adapters/doc-fetcher/index.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider } from '../adapters/llm/openai.js';
@@ -80,6 +82,8 @@ export interface ContainerOverrides {
   auth?: AuthProvider;
   github?: GitHubClient;
   git?: GitClient;
+  /** SSRF-safe web document fetcher — tests inject a `MockDocFetcher`. */
+  docFetcher?: DocFetcher;
   codeIndex?: CodeIndex;
   embedder?: Embedder;
   /** Pre-built providers by id (skip key lookup). */
@@ -103,6 +107,7 @@ export class Container {
 
   private _git?: GitClient;
   private _github?: GitHubClient;
+  private _docFetcher?: DocFetcher;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
   private llmCache = new Map<string, LLMProvider>();
@@ -244,6 +249,13 @@ export class Container {
       parseConcurrency: Math.max(1, cpus().length - 1),
       enabled: this.config.repoIntelEnabled,
     };
+  }
+
+  /** SSRF-safe fetcher for linked web documents (intent layer). */
+  get docFetcher(): DocFetcher {
+    if (this.overrides.docFetcher) return this.overrides.docFetcher;
+    this._docFetcher ??= new NodeDocFetcher();
+    return this._docFetcher;
   }
 
   /** Import-graph builder (dependency-cruiser). T3 indexer pipeline only. */
