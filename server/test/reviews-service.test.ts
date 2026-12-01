@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActiveRun, Agent, Finding, FindingRecord, LLMProvider, ReviewRecord, RunTrace } from '@devdigest/shared';
-import type { Review, Skill } from '@devdigest/shared';
+import type { PrIntentRecord, Review, Skill } from '@devdigest/shared';
 import { MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
 import { RunBus } from '../src/platform/sse.js';
 import { NotFoundError, PersistenceError } from '../src/platform/errors.js';
@@ -13,6 +13,7 @@ import type {
   ReviewPull,
   ReviewRepoRef,
 } from '../src/modules/reviews/domain.js';
+import type { IntentPort } from '../src/modules/intent/ports.js';
 import type {
   Logger,
   NewReview,
@@ -211,7 +212,20 @@ function skillFixture(name: string, version = 1): Skill {
   return { id: `skill-${name}`, name, description: `Flag ${name}.`, type: 'rubric', source: 'manual', body: `${name} body`, enabled: true, version };
 }
 
-function makeExecutor(opts: { llm?: LLMProvider; git?: MockGitClient; skills?: Skill[] } = {}) {
+/**
+ * M3 Step 13 — the executor's new dependency `intent: Pick<IntentPort, 'forReview'>`
+ * (`modules/intent/ports.ts`). Assumed signature, as in the Step 12 tests:
+ *   forReview(workspaceId, prId, log?) → Promise<{ intent?: ReviewIntent; record?: PrIntentRecord;
+ *     origin: 'stored' | 'stale' | 'derived' | 'unavailable'; reason?: string }>
+ * Tests that don't care about intent get a stub that reports it unavailable.
+ */
+const noIntent: Pick<IntentPort, 'forReview'> = {
+  forReview: async () => ({ origin: 'unavailable', reason: 'not configured in this test' }),
+};
+
+function makeExecutor(
+  opts: { llm?: LLMProvider; git?: MockGitClient; skills?: Skill[]; intent?: Pick<IntentPort, 'forReview'> } = {},
+) {
   const runs = new FakeRuns();
   const uow = new FakeUow();
   const pulls = new FakePulls();
@@ -226,6 +240,7 @@ function makeExecutor(opts: { llm?: LLMProvider; git?: MockGitClient; skills?: S
     repoIntel: () => noRepoIntel,
     runBus,
     skills: { effectiveForAgent: async (agentId) => (agentId === 'agent-1' ? (opts.skills ?? []) : []) },
+    intent: opts.intent ?? noIntent,
     countTokens: (text) => text.length,
   });
   return { executor, runs, uow, pulls, runBus, llm };
@@ -371,6 +386,188 @@ describe('ReviewRunExecutor (port fakes)', () => {
       expect(runs.completions.get(id)).toMatchObject({ status: 'failed', error: 'Failed to load PR diff: db down' });
       expect(runs.traces.has(id)).toBe(true);
     }
+  });
+});
+
+// ---------------------------------------------------------------- M3 intent integration
+
+const NIT: Finding = {
+  id: 'f2',
+  severity: 'SUGGESTION',
+  category: 'style',
+  title: 'Rename the variable',
+  file: 'src/config.ts',
+  start_line: 11,
+  end_line: 11,
+  rationale: 'A naming nit unrelated to the PR goal.',
+  confidence: 0.6,
+  kind: 'finding',
+  scope: 'out',
+};
+/** One in-scope CRITICAL and one out-of-scope nit, both grounded on the diff's line 11. */
+const REVIEW_WITH_SCOPE: Review = {
+  ...REVIEW,
+  findings: [{ ...FINDING, scope: 'in' }, NIT],
+};
+
+const INTENT_RECORD: PrIntentRecord = {
+  pr_id: PULL.id,
+  intent: 'Move the Stripe key into configuration',
+  in_scope: ['config loading'],
+  out_of_scope: ['naming cleanups'],
+  confidence: 'high',
+  sources: [
+    { id: 'issue-1', kind: 'issue', ref: 'https://github.com/acme/api/issues/12', status: 'used', chars: 80 },
+    { id: 'doc-1', kind: 'changed_doc', ref: 'specs/rate-limit.md', status: 'used', chars: 400 },
+    { id: 'doc-2', kind: 'web_doc', ref: 'https://docs.example.com/design', status: 'truncated', chars: 24000 },
+    { id: 'doc-3', kind: 'github_doc', ref: 'https://github.com/acme/other/blob/main/x.md', status: 'unavailable', chars: 0, reason: 'requires auth' },
+  ],
+  missing_context: [{ ref: 'https://github.com/acme/other/blob/main/x.md', reason: 'requires auth' }],
+  notes: null,
+  head_sha: PULL.headSha,
+  provider: 'openrouter',
+  model: 'deepseek/deepseek-v4-flash',
+  tokens_in: 900,
+  tokens_out: 120,
+  cost_usd: 0.0004,
+  derived_at: '2026-11-29T10:00:00.000Z',
+};
+
+type ForReview = Pick<IntentPort, 'forReview'>['forReview'];
+function fakeIntent(result: Awaited<ReturnType<ForReview>>) {
+  const calls: unknown[][] = [];
+  const intent: Pick<IntentPort, 'forReview'> = {
+    forReview: async (...args: unknown[]) => {
+      calls.push(args);
+      return result;
+    },
+  };
+  return { intent, calls };
+}
+const REVIEW_INTENT = {
+  intent: INTENT_RECORD.intent,
+  in_scope: INTENT_RECORD.in_scope,
+  out_of_scope: INTENT_RECORD.out_of_scope,
+  confidence: INTENT_RECORD.confidence,
+};
+
+function capture() {
+  const entries: { level: string; obj: Record<string, unknown>; msg?: string }[] = [];
+  const at = (level: string) => (obj: unknown, msg?: string) => void entries.push({ level, obj: obj as Record<string, unknown>, msg });
+  const logger: Logger = { info: at('info'), warn: at('warn'), error: at('error'), debug: at('debug') };
+  return { logger, entries };
+}
+
+const structuredRequests = (llm: LLMProvider) =>
+  (llm as MockLLMProvider).calls
+    .filter((c) => c.method === 'completeStructured')
+    .map((c) => c.req as { messages: { role: string; content: string }[] });
+
+describe('ReviewRunExecutor × intent (M3)', () => {
+  it('a derived/stored intent reaches every agent prompt, the trace, specs_read, the scope filter and the log', async () => {
+    const { intent, calls } = fakeIntent({ intent: REVIEW_INTENT, record: INTENT_RECORD, origin: 'stored' });
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_WITH_SCOPE });
+    const { executor, uow, runBus } = makeExecutor({ llm, intent });
+    const jobs = [
+      { agent: agent(), runId: 'run-1' },
+      { agent: agent({ id: 'agent-2', name: 'Perf' }), runId: 'run-2' },
+    ];
+
+    await executor.executeRuns(WS, PULL, REPO, jobs);
+
+    // resolved once, as shared pre-work, for this workspace + PR
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.slice(0, 2)).toEqual([WS, PULL.id]);
+
+    // every agent's request carries the fenced intent section
+    const requests = structuredRequests(llm);
+    expect(requests).toHaveLength(2);
+    for (const r of requests) {
+      const user = r.messages.map((m) => m.content).join('\n');
+      expect(user).toContain('## PR intent');
+      expect(user).toContain(INTENT_RECORD.intent);
+    }
+
+    for (const runId of ['run-1', 'run-2']) {
+      const trace = uow.traces.get(runId)!;
+      expect(trace.prompt_assembly.intent).toContain(INTENT_RECORD.intent);
+      expect(trace.prompt_assembly.section_tokens?.intent).toBeGreaterThan(0);
+      // the out-of-scope nit was dropped by the scope filter and counted
+      expect(trace.stats.scope_filtered).toBe(1);
+      // docs that were read (used or truncated) — not the issue, not the unavailable one
+      expect([...(trace.specs_read as string[])].sort()).toEqual(
+        ['https://docs.example.com/design', 'specs/rate-limit.md'].sort(),
+      );
+      // the pre-work step is in each run's own log, fanned out
+      expect(trace.log.some((l) => l.msg.startsWith('Resolving PR intent'))).toBe(true);
+      expect(trace.log.some((l) => /^Intent: stored/.test(l.msg))).toBe(true);
+    }
+    expect(uow.findings.map((f) => f.map((x) => x.title))).toEqual([['Hardcoded Stripe key'], ['Hardcoded Stripe key']]);
+    expect(runBus.buffer('run-1').some((e) => e.msg.startsWith('Resolving PR intent'))).toBe(true);
+  });
+
+  it('the log line names where the intent came from: stale shows the derived-for sha, derived shows model, confidence, counts', async () => {
+    const stale = fakeIntent({
+      intent: REVIEW_INTENT,
+      record: { ...INTENT_RECORD, head_sha: 'oldsha1234567' },
+      origin: 'stale',
+    });
+    const a = makeExecutor({ llm: new MockLLMProvider('openai', { structured: REVIEW_WITH_SCOPE }), intent: stale.intent });
+    await a.executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+    const staleLine = a.uow.traces.get('run-1')!.log.find((l) => l.msg.startsWith('Intent: stale'));
+    expect(staleLine?.msg).toContain('derived for oldsha1');
+    expect(staleLine?.msg).toMatch(/Intent: stale \(derived for oldsha1, (just now|\d+[mhd] ago)\)/);
+
+    const derived = fakeIntent({ intent: REVIEW_INTENT, record: INTENT_RECORD, origin: 'derived' });
+    const b = makeExecutor({ llm: new MockLLMProvider('openai', { structured: REVIEW_WITH_SCOPE }), intent: derived.intent });
+    await b.executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+    const derivedLine = b.uow.traces.get('run-1')!.log.find((l) => l.msg.startsWith('Intent: derived'));
+    expect(derivedLine?.msg).toContain(INTENT_RECORD.model);
+    expect(derivedLine?.msg).toContain('confidence high');
+    expect(derivedLine?.msg).toMatch(/\d+ sources?/);
+    expect(derivedLine?.msg).toMatch(/1 missing/);
+  });
+
+  it.each([
+    ['forReview rejects', { forReview: async () => { throw new Error('boom'); } } as Pick<IntentPort, 'forReview'>],
+    ['forReview reports it unavailable', fakeIntent({ origin: 'unavailable', reason: 'classifier failed' }).intent],
+  ])('%s: the run still completes without intent and without the scope filter', async (_name, intent) => {
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_WITH_SCOPE });
+    const { executor, uow, runs } = makeExecutor({ llm, intent });
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+
+    expect(runs.completions.size).toBe(0); // no failure path
+    expect(uow.completions.get('run-1')).toMatchObject({ status: 'done' });
+    const [request] = structuredRequests(llm);
+    const user = request!.messages.map((m) => m.content).join('\n');
+    expect(user).not.toContain('## PR intent');
+
+    // nothing is filtered: the out-of-scope nit stays (no intent → no scope filter)
+    expect(uow.findings[0]!.map((f) => f.title).sort()).toEqual(['Hardcoded Stripe key', 'Rename the variable']);
+    const trace = uow.traces.get('run-1')!;
+    expect(trace.stats.scope_filtered ?? 0).toBe(0);
+    expect(trace.prompt_assembly.section_tokens).not.toHaveProperty('intent');
+    expect(trace.specs_read).toEqual([]);
+    expect(trace.log.some((l) => l.msg === 'Intent unavailable — reviewing without intent and scope filter')).toBe(true);
+  });
+
+  it('observability: a `llm_call: review` entry with section_tokens + scope_filtered, separate from the classifier call', async () => {
+    const { intent } = fakeIntent({ intent: REVIEW_INTENT, record: INTENT_RECORD, origin: 'stored' });
+    const llm = new MockLLMProvider('openai', { structured: REVIEW_WITH_SCOPE });
+    const { executor } = makeExecutor({ llm, intent });
+    const { logger, entries } = capture();
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }], logger);
+
+    const reviewCalls = entries.filter((e) => (e.msg ?? '').includes('llm_call: review'));
+    expect(reviewCalls).toHaveLength(1);
+    const o = reviewCalls[0]!.obj as { section_tokens: Record<string, number>; scope_filtered: number };
+    expect(o.section_tokens.intent).toBeGreaterThan(0);
+    expect(o.scope_filtered).toBe(1);
+    // the executor never logs the classifier's call (the intent service does, under its own label)
+    expect(entries.some((e) => (e.msg ?? '').includes('llm_call: intent_classifier'))).toBe(false);
+    expect(reviewCalls[0]!.msg).not.toContain('intent_classifier');
   });
 });
 

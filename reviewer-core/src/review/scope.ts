@@ -3,6 +3,9 @@ import type { ReviewIntent } from '../prompt.js';
 
 const RANK: Record<Finding['severity'], number> = { CRITICAL: 3, WARNING: 2, SUGGESTION: 1 };
 
+/** Identity of a finding for collapsing out-of-scope duplicates. */
+const dupKey = (f: Finding): string => JSON.stringify([f.file, f.category, f.title]);
+
 /** CRITICAL, or a security finding of at least WARNING: never dropped for being out of scope. */
 function isSerious(f: Finding): boolean {
   return f.severity === 'CRITICAL' || (f.category === 'security' && RANK[f.severity] >= RANK.WARNING);
@@ -33,7 +36,7 @@ export function applyScopeFilter(
       continue;
     }
     survivors.push(f);
-    const key = JSON.stringify([f.file, f.category, f.title]);
+    const key = dupKey(f);
     const cur = winners.get(key);
     if (!cur || RANK[f.severity] > RANK[cur.severity]) winners.set(key, f);
   }
@@ -41,7 +44,7 @@ export function applyScopeFilter(
   const kept: Finding[] = [];
   for (const f of survivors) {
     if (f.scope === 'out' && isSerious(f)) {
-      const key = JSON.stringify([f.file, f.category, f.title]);
+      const key = dupKey(f);
       if (winners.get(key) !== f) {
         filtered.push(f);
         continue;

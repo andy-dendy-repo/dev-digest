@@ -1,4 +1,4 @@
-import type { ChatMessage, Intent, PromptAssembly } from '@devdigest/shared';
+import type { ChatMessage, Intent, IntentConfidence, PromptAssembly } from '@devdigest/shared';
 
 /**
  * Prompt assembly + prompt-injection hardening.
@@ -47,7 +47,7 @@ export const INTENT_USAGE_RULES =
   'unless the problem is serious.';
 
 /** A PR intent with the classifier's confidence. */
-export type ReviewIntent = Intent & { confidence: 'high' | 'medium' | 'low' };
+export type ReviewIntent = Intent & { confidence: IntentConfidence };
 
 /** Render the intent as plain text for the `## PR intent` section. */
 export function formatIntentBlock(intent: ReviewIntent): string {

@@ -3,6 +3,7 @@ import type { SecretsProvider } from '@devdigest/shared';
 import { SettingsService } from '../src/modules/settings/service.js';
 import type { ConnectionTester, SettingsPort } from '../src/modules/settings/ports.js';
 import type { SettingsRow } from '../src/modules/settings/helpers.js';
+import { defaultFeatureModel } from '../src/modules/settings/feature-models.js';
 import { WorkspaceService } from '../src/modules/workspace/service.js';
 import type { RepoRecord } from '../src/modules/repos/ports.js';
 
@@ -137,6 +138,15 @@ describe('WorkspaceService.summary', () => {
       repos: [
         { id: 'r1', full_name: 'acme/api', clone_path: null, last_polled_at: '2026-01-01T00:00:00.000Z', cloned: false },
       ],
+    });
+  });
+});
+
+describe('feature model defaults', () => {
+  it('review_intent defaults to the cheap OpenRouter classifier model', () => {
+    expect(defaultFeatureModel('review_intent')).toEqual({
+      provider: 'openrouter',
+      model: 'deepseek/deepseek-v4-flash',
     });
   });
 });

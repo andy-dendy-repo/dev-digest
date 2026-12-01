@@ -1,11 +1,11 @@
 import type { Agent, PromptAssembly, Provider, Review, RunTrace, Skill, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers, formatSkillBlock } from '@devdigest/reviewer-core';
+import { reviewPullRequest, countBlockers, formatSkillBlock, type ReviewIntent } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import { PersistenceError } from '../../platform/errors.js';
 import type { ReviewPull, ReviewRepoRef } from './domain.js';
 import type { Logger, Persisted, ReviewRunExecutorDeps, RunExecutor, RunJob } from './ports.js';
 import { REVIEW_STRATEGY } from './constants.js';
-import { taskLine } from './helpers.js';
+import { ageText, taskLine } from './helpers.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -16,6 +16,12 @@ export class RunCancelledError extends Error {
 }
 
 export type { Logger } from './ports.js';
+
+/** The PR intent resolved once per `executeRuns` and shared by every agent run. */
+type ResolvedIntent = { intent?: ReviewIntent; specsRead: string[] };
+
+/** Source kinds that are documents (plans/specs), as opposed to issues. */
+const DOC_KINDS = new Set(['repo_doc', 'changed_doc', 'github_doc', 'gist', 'web_doc']);
 
 // A reduced "Review per file" — same schema as Review (the model returns a small
 // Review per file; we merge findings + take the worst verdict / mean score).
@@ -94,6 +100,8 @@ export class ReviewRunExecutor implements RunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    const resolvedIntent = await this.resolveIntent(workspaceId, pull, runLog, logger);
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -101,7 +109,17 @@ export class ReviewRunExecutor implements RunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, logger);
+        const outcome = await this.runOneAgent(
+          workspaceId,
+          pull,
+          repo,
+          diff,
+          agent,
+          runId,
+          runLog,
+          resolvedIntent,
+          logger,
+        );
         logger?.info(
           {
             runId,
@@ -134,6 +152,7 @@ export class ReviewRunExecutor implements RunExecutor {
     agent: Agent,
     runId: string,
     parentLog: RunLogger,
+    resolvedIntent: ResolvedIntent,
     logger?: Logger,
   ): Promise<RunOutcome> {
     const start = Date.now();
@@ -200,6 +219,8 @@ export class ReviewRunExecutor implements RunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        // M3 — derived PR intent; without it the request and the filter are unchanged.
+        ...(resolvedIntent.intent ? { intent: resolvedIntent.intent } : {}),
         ...(skills.blocks.length > 0 ? { skills: skills.blocks } : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
@@ -215,6 +236,21 @@ export class ReviewRunExecutor implements RunExecutor {
       runLog.info(`Usage: ${tokensIn}→${tokensOut} tokens · ${costText}`);
 
       const keptFindings = outcome.review.findings;
+      const assembly = this.withTokens(outcome.assembly, skills.detail);
+      logger?.info(
+        {
+          runId,
+          agent: agent.name,
+          provider: agent.provider,
+          model: agent.model,
+          tokensIn,
+          tokensOut,
+          costUsd,
+          section_tokens: assembly.section_tokens,
+          scope_filtered: outcome.scopeFiltered,
+        },
+        'llm_call: review',
+      );
 
       // Deterministic blocker count (severity ≥ the agent's gate) — the signal
       // the timeline colors on, NOT the model's self-reported verdict.
@@ -275,8 +311,10 @@ export class ReviewRunExecutor implements RunExecutor {
             cost_usd: costUsd,
             findings: findingRows.length,
             grounding,
+            // Only when an intent was used; absent otherwise (no scope filter ran).
+            ...(resolvedIntent.intent ? { scope_filtered: outcome.scopeFiltered } : {}),
           },
-          prompt_assembly: this.withTokens(outcome.assembly, skills.detail),
+          prompt_assembly: assembly,
           tool_calls: outcome.chunks.map((c) => ({
             tool: 'review_file',
             args: c.label,
@@ -285,7 +323,7 @@ export class ReviewRunExecutor implements RunExecutor {
           })),
           raw_output: outcome.raw,
           memory_pulled: [],
-          specs_read: [],
+          specs_read: resolvedIntent.specsRead,
           // Persisted log = the run's FULL event buffer (incl. shared pre-work:
           // diff load + intent), not just events recorded inside this method.
           log: runLog.logFor(runId),
@@ -328,6 +366,50 @@ export class ReviewRunExecutor implements RunExecutor {
         .catch(() => undefined);
       this.deps.runBus.complete(runId);
       throw err;
+    }
+  }
+
+  /**
+   * Shared pre-work: the PR's intent for the review. Never fails the run; without
+   * an intent the review runs as before (no `## PR intent` section, no scope filter).
+   */
+  private async resolveIntent(
+    workspaceId: string,
+    pull: ReviewPull,
+    runLog: RunLogger,
+    logger?: Logger,
+  ): Promise<ResolvedIntent> {
+    const none: ResolvedIntent = { specsRead: [] };
+    try {
+      const res = await runLog.step(
+        'Resolving PR intent',
+        () => this.deps.intent.forReview(workspaceId, pull.id, logger),
+        { kind: 'tool' },
+      );
+      const { intent, record } = res;
+      if (res.origin === 'unavailable' || !intent) {
+        runLog.info('Intent unavailable — reviewing without intent and scope filter');
+        return none;
+      }
+      if (record) {
+        const sources = record.sources.length;
+        const missing = record.missing_context.length;
+        runLog.info(
+          res.origin === 'derived'
+            ? `Intent: derived (${record.model}, confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`
+            : res.origin === 'stale'
+              ? `Intent: stale (derived for ${record.head_sha.slice(0, 7)}, ${ageText(record.derived_at)})`
+              : `Intent: stored (confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`,
+        );
+      }
+      const specsRead = (record?.sources ?? [])
+        .filter((s) => DOC_KINDS.has(s.kind) && s.status !== 'unavailable')
+        .map((s) => s.ref);
+      return { intent, specsRead };
+    } catch {
+      // `step` already logged the failure with its message.
+      runLog.info('Intent unavailable — reviewing without intent and scope filter');
+      return none;
     }
   }
 
@@ -447,7 +529,7 @@ export class ReviewRunExecutor implements RunExecutor {
     assembly: PromptAssembly,
     skillsDetail: NonNullable<PromptAssembly['skills_detail']>,
   ): PromptAssembly {
-    const slots = ['system', 'skills', 'memory', 'specs', 'callers', 'repo_map', 'pr_description', 'user'] as const;
+    const slots = ['system', 'skills', 'memory', 'specs', 'callers', 'repo_map', 'pr_description', 'intent', 'user'] as const;
     const sectionTokens: Record<string, number> = {};
     for (const slot of slots) {
       const text = assembly[slot];

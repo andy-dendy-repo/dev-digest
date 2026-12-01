@@ -91,7 +91,7 @@ function classifyUrl(raw: string, ctx: ParseContext): Reference | null {
   if (host === 'github.com' || host === 'www.github.com') {
     const issue = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/.exec(path);
     if (issue) {
-      const [, o, r, type, n] = issue as unknown as [string, string, string, string, string];
+      const [o, r, type, n] = [issue[1]!, issue[2]!, issue[3]!, issue[4]!];
       const number = Number(n);
       const same = sameRepo(o, r, ctx);
       if (type === 'pull' && same && number === ctx.prNumber) return null;
