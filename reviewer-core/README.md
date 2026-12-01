@@ -42,6 +42,23 @@ Exported from `src/index.ts`: `assemblePrompt` / `wrapUntrusted` (prompt),
 `reduce`. Contracts (`Review`, `Finding`, `Verdict`, …) come from
 `@devdigest/shared`.
 
+Intent layer (M3):
+- `extractHunkHeaders(patch, max)` and `buildIntentPrompt(input)` → `{messages, sections}` — the
+  classifier prompt; every source is fenced with `wrapUntrusted('source:<id>')` and files carry
+  only `@@` hunk headers, never change bodies.
+- `deriveIntent({llm, model, prompt, sentIds, sessionId?, timeoutMs?})` — one structured
+  `IntentClassification` call; `sources_used` is intersected with the sent ids, scope lists are
+  capped at 8; returns tokens and cost.
+- `formatIntentBlock(intent)` and `INTENT_USAGE_RULES` — the fenced `## PR intent` section and the
+  trusted system-message rules, added only when `ReviewInput.intent` is set. Without intent the
+  request schema and prompt are byte-identical to before; with it, `scope` is required per finding.
+- `applyScopeFilter(findings, intent?)` → `{kept, filtered}` (after grounding;
+  `ReviewOutcome.scopeFiltered`).
+- `StructuredOutputError` / `LlmTimeoutError` (`src/errors.ts`) — typed provider failures; the
+  server maps them to `invalid_output` / `timeout` for intents and to HTTP 502 elsewhere.
+
+See [../docs/intent-layer.md](../docs/intent-layer.md).
+
 ## Testing
 
 `npm test` (vitest) — hermetic units with a stubbed `LLMProvider`: prompt

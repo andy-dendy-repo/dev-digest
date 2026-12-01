@@ -5,7 +5,7 @@
  * `raw` is the model's last raw output (for server logs only; never send it to a client).
  */
 export class StructuredOutputError extends Error {
-  readonly raw?: string;
+  declare readonly raw?: string;
 
   constructor(message: string, options?: { cause?: unknown; raw?: string }) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);

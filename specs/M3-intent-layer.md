@@ -1,5 +1,5 @@
 # M3 — Intent layer
-**Status:** ready
+**Status:** done (pending review)
 **Affected modules:** server · reviewer-core · client · e2e · docs
 
 ## Goal

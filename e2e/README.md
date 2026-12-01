@@ -101,4 +101,4 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
 | `10-conventions` | sidebar → Conventions → seeded candidates with evidence + `1 of 3 accepted` → Create skill modal (draft from the accepted one) → Cancel |
-| `11-pr-intent` | PR list → #483 → Overview intent card: seeded intent sentence, `specs/rate-limit-overrides.md` source (read), Missing context `requires auth` → Agent runs → seeded CRITICAL finding with `Outside PR scope` (data from `server/src/db/seed-intent.ts`, no LLM) |
+| `11-pr-intent` | PR list → #483 → Overview intent card: seeded intent sentence, `specs/rate-limit-overrides.md` repo-doc source, Notion source `unavailable` with Missing context `requires auth` → Agent runs → seeded CRITICAL finding with `Outside PR scope` (data from `server/src/db/seed-intent.ts`, no LLM) |

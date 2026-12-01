@@ -45,7 +45,8 @@ const SESSION_PATCH = [
 
 /** The `review_intent` registry default: what the service would use (and record) with no workspace override. */
 function intentModel() {
-  const f = FEATURE_MODELS.find((m) => m.id === 'review_intent')!;
+  const f = FEATURE_MODELS.find((m) => m.id === 'review_intent');
+  if (!f) throw new Error("seed-intent: FEATURE_MODELS has no 'review_intent' entry");
   return { provider: f.defaultProvider, model: f.defaultModel };
 }
 
@@ -57,12 +58,15 @@ export async function seedIntentDemo(
   const { provider, model } = intentModel();
 
   // ---- PR #483 (per-tenant overrides) ----
-  let [pr] = await db
-    .select()
-    .from(t.pullRequests)
-    .where(and(eq(t.pullRequests.repoId, repoId), eq(t.pullRequests.number, 483)));
-  if (!pr) {
-    [pr] = await db
+  // One transaction: a partial failure must not leave #483 half-seeded behind the `!existing` guard.
+  const pr483 = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(t.pullRequests)
+      .where(and(eq(t.pullRequests.repoId, repoId), eq(t.pullRequests.number, 483)));
+    if (existing) return existing;
+
+    const [pr] = await tx
       .insert(t.pullRequests)
       .values({
         workspaceId,
@@ -80,24 +84,25 @@ export async function seedIntentDemo(
         body: PR_483_BODY,
       })
       .returning();
+    if (!pr) throw new Error('seed-intent: PR #483 insert returned no row');
 
-    await db.insert(t.prFiles).values([
-      { prId: pr!.id, path: 'src/middleware/tenant-limits.ts', additions: 18, deletions: 0, patch: OVERRIDES_PATCH },
-      { prId: pr!.id, path: 'src/auth/session.ts', additions: 4, deletions: 1, patch: SESSION_PATCH },
+    await tx.insert(t.prFiles).values([
+      { prId: pr.id, path: 'src/middleware/tenant-limits.ts', additions: 18, deletions: 0, patch: OVERRIDES_PATCH },
+      { prId: pr.id, path: 'src/auth/session.ts', additions: 4, deletions: 1, patch: SESSION_PATCH },
     ]);
 
-    await db.insert(t.prCommits).values({
-      prId: pr!.id,
+    await tx.insert(t.prCommits).values({
+      prId: pr.id,
       sha: PR_483_HEAD_SHA,
       message: 'Add per-tenant rate-limit overrides',
       author: 'jonas.weber',
     });
 
-    const [review] = await db
+    const [review] = await tx
       .insert(t.reviews)
       .values({
         workspaceId,
-        prId: pr!.id,
+        prId: pr.id,
         kind: 'review',
         verdict: 'request_changes',
         summary:
@@ -106,9 +111,10 @@ export async function seedIntentDemo(
         model: 'seed',
       })
       .returning();
+    if (!review) throw new Error('seed-intent: review insert returned no row');
 
-    await db.insert(t.findings).values({
-      reviewId: review!.id,
+    await tx.insert(t.findings).values({
+      reviewId: review.id,
       file: 'src/auth/session.ts',
       startLine: 25,
       endLine: 25,
@@ -120,7 +126,8 @@ export async function seedIntentDemo(
       confidence: 0.94,
       scope: 'out',
     });
-  }
+    return pr;
+  });
 
   // ---- ready intents (never overwrite a derived or re-derived row) ----
   await db
@@ -135,7 +142,8 @@ export async function seedIntentDemo(
           'HTTP 429 responses with a Retry-After header',
         ],
         outOfScope: ['Authentication changes', 'New endpoints', 'Logging changes'],
-        confidence: 'high',
+        // No sources read and a ~88-char body: codeConfidence() gives 'medium'.
+        confidence: 'medium',
         // The body links nothing, so the resolver stores no issue/doc sources.
         sources: [],
         missingContext: [],
@@ -149,7 +157,7 @@ export async function seedIntentDemo(
         status: 'ready',
       },
       {
-        prId: pr!.id,
+        prId: pr483.id,
         intent: 'Let support configure a per-tenant rate-limit override that replaces the global limit.',
         inScope: [
           'Per-tenant override lookup in the rate-limit middleware',

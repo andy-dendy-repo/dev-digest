@@ -132,7 +132,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
 
   // Structured error handler. Registered BEFORE modules so encapsulated
   // module plugins inherit it. Validation → 422; AppError → its status.
-  app.setErrorHandler((err: unknown, _req, reply) => {
+  app.setErrorHandler((err: unknown, request, reply) => {
     // Request validation failure from the zod type provider (schema.body/params).
     if (hasZodFastifySchemaValidationErrors(err)) {
       reply.status(422).send({
@@ -179,7 +179,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
     // ExternalServiceError. The raw model output goes to the log only, capped.
     if (err instanceof StructuredOutputError || err instanceof LlmTimeoutError) {
       const raw = err instanceof StructuredOutputError ? err.raw?.slice(0, 2000) : undefined;
-      app.log.error({ err, raw }, 'LLM call failed');
+      request.log.error({ err, raw }, 'LLM call failed');
       reply.status(502).send({
         error: {
           code: 'external_service_error',
