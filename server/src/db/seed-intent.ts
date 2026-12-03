@@ -5,7 +5,7 @@
  * once; intents use `onConflictDoNothing` on `pr_id`.
  */
 import { and, eq } from 'drizzle-orm';
-import { FEATURE_MODELS } from '@devdigest/shared';
+import { FEATURE_MODELS, type Provider } from '@devdigest/shared';
 import type { Db } from './client.js';
 import * as t from './schema.js';
 
@@ -44,7 +44,7 @@ const SESSION_PATCH = [
 ].join('\n');
 
 /** The `review_intent` registry default: what the service would use (and record) with no workspace override. */
-function intentModel() {
+export function intentModel(): { provider: Provider; model: string } {
   const f = FEATURE_MODELS.find((m) => m.id === 'review_intent');
   if (!f) throw new Error("seed-intent: FEATURE_MODELS has no 'review_intent' entry");
   return { provider: f.defaultProvider, model: f.defaultModel };

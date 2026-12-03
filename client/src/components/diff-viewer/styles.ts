@@ -90,3 +90,31 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     flexShrink: 0,
   };
 }
+
+/** Findings decoration: dot next to the path, severity bar + label on a line. */
+export const fs = {
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    background: "var(--crit)",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  outsideList: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
+  lineLabel: (color: string): CSSProperties => ({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    alignSelf: "center",
+    flexShrink: 0,
+    padding: "0 12px 0 8px",
+    fontSize: 11.5,
+    fontWeight: 600,
+    color,
+  }),
+};
+
+/** Left severity bar on a flagged line (inset, so the gutter doesn't shift). */
+export function severityBarFor(color: string): CSSProperties {
+  return { boxShadow: `inset 3px 0 0 ${color}` };
+}

@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
 import { RunReviewDropdown } from "../RunReviewDropdown";
+import { usePublishHeaderHeight } from "./usePublishHeaderHeight";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
@@ -30,6 +31,9 @@ export function PrDetailHeader({
   onRunsStarted,
 }: PrDetailHeaderProps) {
   const t = useTranslations("prReview");
+  const rootRef = React.useRef<HTMLDivElement>(null);
+
+  usePublishHeaderHeight(rootRef);
 
   const statusColor =
     pr.status === "merged"
@@ -39,7 +43,7 @@ export function PrDetailHeader({
         : "var(--warn)";
 
   return (
-    <div style={s.root}>
+    <div ref={rootRef} style={s.root}>
       <div style={s.titleRow}>
         <div style={s.titleCol}>
           <h1 style={s.h1}>

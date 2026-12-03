@@ -1,0 +1,43 @@
+{
+  "name": "PR #484 Files changed tab groups files by role with findings inline",
+  "description": "Open PR #484 (seeded by server/src/db/seed.ts) and its Files changed tab: files are grouped Core, Tests, Wiring, Docs, Boilerplate; docs and boilerplate start collapsed; the Core header shows '● 2' flagged files; seeded findings render inline next to their lines (the CRITICAL one with the 'blocker' line label) and the one outside the patch renders in the end-of-file block; 'Original order' drops the groups and lists files in PR order. Reads the DOM with eval where no locator fits (data-smart-diff-role / data-diff-file), as flow 09 does. Read-only seeded data (no model call). Assumes a freshly-seeded DB (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["wait", "--text", "Retry failed webhook deliveries with backoff"], "label": "seeded PR #484 row has loaded" },
+    { "cmd": ["find", "text", "Retry failed webhook deliveries with backoff", "click"], "label": "open the PR #484 row" },
+    { "cmd": ["wait", "--url", "/pulls/484"], "label": "navigate to the PR detail route" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "PR detail data settles" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Files changed"], "label": "switch to the Files changed tab" },
+    { "cmd": ["wait", "--url", "tab=diff"], "label": "diff tab is active in the URL" },
+    { "cmd": ["wait", "--text", "Retry loop never gives up"], "label": "the smart diff has loaded with the seeded CRITICAL finding inline" },
+    {
+      "cmd": ["eval", "[...document.querySelectorAll('[data-smart-diff-role]')].map((e) => e.getAttribute('data-smart-diff-role')).join(',')"],
+      "assert": { "stdoutIncludes": "core,tests,wiring,docs,boilerplate" },
+      "label": "groups render in role order"
+    },
+    {
+      "cmd": ["eval", "String(!!document.querySelector('[data-diff-file=\"pnpm-lock.yaml\"]'))"],
+      "assert": { "stdoutIncludes": "false" },
+      "label": "the boilerplate group starts collapsed (lockfile card not rendered)"
+    },
+    { "cmd": ["find", "role", "button", "click", "--name", "Boilerplate"], "label": "expand the Boilerplate group" },
+    { "cmd": ["wait", "--text", "pnpm-lock.yaml"], "label": "the lockfile card renders once expanded" },
+    { "cmd": ["wait", "--text", "● 2"], "label": "the Core header counts 2 files with findings" },
+    {
+      "cmd": ["eval", "'dots:' + document.querySelectorAll('[role=img][aria-label=\"Has findings\"]').length"],
+      "assert": { "stdoutIncludes": "dots:2" },
+      "label": "the two core files carry the 'Has findings' dot"
+    },
+    { "cmd": ["wait", "--text", "blocker"], "label": "the CRITICAL finding's line label renders" },
+    { "cmd": ["wait", "--text", "Backoff has no jitter"], "label": "the seeded WARNING finding renders inline" },
+    { "cmd": ["wait", "--text", "Cache the subscriber lookup per event type"], "label": "the finding outside the patch renders in the end-of-file block" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Original order"], "label": "switch to Original order" },
+    {
+      "cmd": ["eval", "document.querySelector('[data-diff-file]')?.getAttribute('data-diff-file') + '|groups:' + document.querySelectorAll('[data-smart-diff-role]').length"],
+      "assert": { "stdoutIncludes": "pnpm-lock.yaml|groups:0" },
+      "label": "flat list starts with the lockfile and has no role groups"
+    },
+    { "cmd": ["wait", "--text", "Retry loop never gives up"], "label": "findings still render inline in Original order" }
+  ]
+}

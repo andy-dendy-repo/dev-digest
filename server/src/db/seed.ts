@@ -11,6 +11,7 @@ import {
 import { SEED_SKILLS, SEED_AGENT_SKILLS } from './seed-skills.js';
 import { SEED_CONVENTIONS } from './seed-conventions.js';
 import { seedIntentDemo } from './seed-intent.js';
+import { seedSmartDiffDemo } from './seed-smart-diff.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -28,6 +29,9 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
  *
  * M3 intent (./seed-intent.ts): PR #483 (spec-linked, one out-of-scope finding) and
  * ready `pr_intent` rows for #482 and #483.
+ *
+ * M3 smart diff (./seed-smart-diff.ts): PR #484 (six files, one per role, three findings) and
+ * a ready `pr_intent` row, so the grouped Files changed tab renders without an LLM key.
  *
  * M2 conventions (./seed-conventions.ts): three candidates for the demo repo,
  * written only while it has none.
@@ -192,6 +196,9 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
 
   // ---- M3: PR #483 + ready intents for #482/#483 (./seed-intent.ts) ----
   await seedIntentDemo(db, { workspaceId, repoId, pr482: { id: pr!.id } });
+
+  // ---- M3: PR #484 for Smart Diff (./seed-smart-diff.ts) ----
+  await seedSmartDiffDemo(db, { workspaceId, repoId });
 
   // ---- built-in agents ----
   // Prompt bodies live in ./seed-prompts.ts (mirrored in docs/agent-prompts/*.md).

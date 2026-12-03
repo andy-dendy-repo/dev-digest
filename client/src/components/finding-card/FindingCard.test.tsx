@@ -59,4 +59,12 @@ describe("FindingCard (smoke, both themes)", () => {
     rerender(<FindingCard f={FINDING} />);
     expect(screen.queryByText("Outside PR scope")).not.toBeInTheDocument();
   });
+
+  it("collapses to a single line when the title is clicked", async () => {
+    const { user } = renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} />);
+    expect(screen.getByText(/live/)).toBeInTheDocument();
+    await user.click(screen.getByText("Hardcoded Stripe secret key"));
+    expect(screen.queryByText(/live/)).not.toBeInTheDocument();
+    expect(screen.getByText("Hardcoded Stripe secret key")).toBeInTheDocument();
+  });
 });

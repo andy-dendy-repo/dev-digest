@@ -100,5 +100,8 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 | `05-pr-diff` | PR #482 → Files changed tab → seeded file renders in the diff viewer |
 | `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
 | `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
+| `08-skills` | `/skills` → seeded skill cards → open a skill (Config tab) → Security Reviewer's Skills tab shows `3 of 10 enabled` (read-only, no LLM) |
+| `09-pr-run-trace` | PR #482 → Agent runs → open the trace drawer via `trace=<id>` in the URL → `PR #482 · completed` and `No trace available yet.` (mounts the live-log hook, no LLM) |
 | `10-conventions` | sidebar → Conventions → seeded candidates with evidence + `1 of 3 accepted` → Create skill modal (draft from the accepted one) → Cancel |
 | `11-pr-intent` | PR list → #483 → Overview intent card: seeded intent sentence, `specs/rate-limit-overrides.md` repo-doc source, Notion source `unavailable` with Missing context `requires auth` → Agent runs → seeded CRITICAL finding with `Outside PR scope` (data from `server/src/db/seed-intent.ts`, no LLM) |
+| `12-pr-smart-diff` | PR list → #484 → Files changed → groups in role order (Core, Tests, Wiring, Docs, Boilerplate), Boilerplate collapsed until expanded, Core `● 2` counter, `Has findings` dots, inline findings (`blocker` label, outside-the-patch finding), Original order → flat list in PR order (data from `server/src/db/seed-smart-diff.ts`, no LLM) |

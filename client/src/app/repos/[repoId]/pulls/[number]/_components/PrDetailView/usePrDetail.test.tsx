@@ -29,9 +29,10 @@ vi.mock("@/lib/hooks/reviews", () => ({
 
 import { usePrDetail } from "./usePrDetail";
 import { intentKeys } from "@/lib/hooks/intent";
+import { smartDiffKeys } from "@/lib/hooks/smart-diff";
 
 describe("usePrDetail", () => {
-  it("refreshes the PR intent when the live runs settle", () => {
+  it("refreshes the PR intent and the smart-diff when the live runs settle", () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -42,5 +43,6 @@ describe("usePrDetail", () => {
     result.current.onRunDone();
 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: intentKeys.byPr("pr-uuid") });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: smartDiffKeys.byPr("pr-uuid") });
   });
 });

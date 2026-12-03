@@ -1,0 +1,1 @@
+export { OutsidePatchFindings } from "./OutsidePatchFindings";

@@ -8,6 +8,7 @@ import { pullKeys } from "./pulls";
 import { useTestConnection, settingsKeys } from "./settings";
 import { agentKeys, providerModelKeys } from "./agents";
 import { intentKeys } from "./intent";
+import { smartDiffKeys } from "./smart-diff";
 import { skillKeys, useUpdateSkill } from "./skills";
 
 vi.mock("@/lib/api", () => ({
@@ -111,5 +112,18 @@ describe("mutations invalidate through the key factories", () => {
     expect(isInvalidated(intentKeys.byPr("pr-1"))).toBe(false);
     qc.invalidateQueries({ queryKey: intentKeys.all });
     expect(isInvalidated(intentKeys.byPr("pr-1"))).toBe(true);
+  });
+
+  it("smart-diff is its own root: invalidating pulls, runs or reviews leaves it alone", () => {
+    const { qc, isInvalidated } = setup([smartDiffKeys.byPr("pr-1"), pullKeys.detail("pr-1"), reviewKeys.byPr("pr-1")]);
+
+    qc.invalidateQueries({ queryKey: pullKeys.all });
+    qc.invalidateQueries({ queryKey: runKeys.all });
+    qc.invalidateQueries({ queryKey: reviewKeys.all });
+
+    expect(isInvalidated(pullKeys.detail("pr-1"))).toBe(true);
+    expect(isInvalidated(smartDiffKeys.byPr("pr-1"))).toBe(false);
+    qc.invalidateQueries({ queryKey: smartDiffKeys.all });
+    expect(isInvalidated(smartDiffKeys.byPr("pr-1"))).toBe(true);
   });
 });
