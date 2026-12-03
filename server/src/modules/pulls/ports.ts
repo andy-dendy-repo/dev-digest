@@ -4,6 +4,7 @@ import type {
   PrDetail,
   PrFile,
   PrMeta,
+  PrStatus,
   RepoRef,
 } from '@devdigest/shared';
 
@@ -31,8 +32,13 @@ export interface PullRecord {
   additions: number;
   deletions: number;
   filesCount: number;
-  /** GitHub merge state (open / merged / closed). */
-  status: string;
+  /**
+   * GitHub merge state, already narrowed to the contract enum.
+   *
+   * The column is plain `text`, so the narrowing happens once in
+   * `toPullRecord` — not at each use with an unchecked `as`.
+   */
+  status: PrStatus;
   body: string | null;
   openedAt: Date | null;
   updatedAt: Date | null;
@@ -59,6 +65,12 @@ export interface PullsPort {
     workspaceId: string,
     prId: string,
   ): Promise<{ pull: PullRecord; repo: PullsRepoRef | null } | null>;
+  /**
+   * A PR addressed the way a human does: repo + the number GitHub shows.
+   * Backed by the `(repo_id, number)` unique index, so it is a single-row
+   * lookup — unlike `listForRepo`, which the service syncs from GitHub.
+   */
+  findByNumber(workspaceId: string, repoId: string, number: number): Promise<PullRecord | null>;
   /** Insert new PRs / refresh title, head, state and updated_at of known ones (one statement). */
   upsertMany(workspaceId: string, repoId: string, prs: PrMeta[]): Promise<void>;
   listForRepo(repoId: string): Promise<PullRecord[]>;

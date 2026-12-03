@@ -39,8 +39,11 @@ export type ReviewRecord = z.infer<typeof ReviewRecord>;
 
 /**
  * Response of `POST /pulls/:id/review`. Each requested agent produces a run that
- * streams over SSE at `/runs/:runId/events`; clients subscribe per run. The
- * persisted reviews are also returned once the (synchronous) run completes.
+ * streams over SSE at `/runs/:runId/events`; clients subscribe per run.
+ *
+ * `reviews` is ALWAYS empty here: execution is fire-and-forget, so the response
+ * returns before any agent has finished. Read the result afterwards from
+ * `/runs/:runId/review` (one run) or `/pulls/:id/reviews` (the whole PR).
  */
 export const ReviewRunTarget = z.object({
   run_id: z.string(),

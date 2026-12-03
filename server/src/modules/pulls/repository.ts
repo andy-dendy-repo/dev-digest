@@ -1,4 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { PrStatus } from '@devdigest/shared';
 import type { PrDetail, PrMeta } from '@devdigest/shared';
 import type { DbOrTx } from '../../db/client.js';
 import * as t from '../../db/schema.js';
@@ -11,6 +12,18 @@ import type {
 } from './ports.js';
 
 type PullRow = typeof t.pullRequests.$inferSelect;
+
+/**
+ * `pull_requests.status` is a plain `text` column with a default, not a DB
+ * enum, so a row can in principle hold anything. Narrow it here, at the one
+ * place rows become domain records: `PrMeta.status` is the contract enum, so
+ * an unexpected value would otherwise reach the response serializer and
+ * surface as a generic 500 instead of the column's own default.
+ */
+function toPrStatus(raw: string): PrStatus {
+  const parsed = PrStatus.safeParse(raw);
+  return parsed.success ? parsed.data : 'needs_review';
+}
 
 function toPullRecord(r: PullRow): PullRecord {
   return {
@@ -26,7 +39,7 @@ function toPullRecord(r: PullRow): PullRecord {
     additions: r.additions,
     deletions: r.deletions,
     filesCount: r.filesCount,
-    status: r.status,
+    status: toPrStatus(r.status),
     body: r.body,
     openedAt: r.openedAt,
     updatedAt: r.updatedAt,
@@ -65,6 +78,25 @@ export class DrizzlePullsRepository implements PullsPort {
       .from(t.repos)
       .where(eq(t.repos.id, pull.repoId));
     return { pull: toPullRecord(pull), repo: repo ?? null };
+  }
+
+  async findByNumber(
+    workspaceId: string,
+    repoId: string,
+    number: number,
+  ): Promise<PullRecord | null> {
+    const [pull] = await this.db
+      .select()
+      .from(t.pullRequests)
+      .where(
+        and(
+          eq(t.pullRequests.workspaceId, workspaceId),
+          eq(t.pullRequests.repoId, repoId),
+          eq(t.pullRequests.number, number),
+        ),
+      )
+      .limit(1);
+    return pull ? toPullRecord(pull) : null;
   }
 
   async upsertMany(workspaceId: string, repoId: string, prs: PrMeta[]): Promise<void> {

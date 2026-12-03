@@ -65,6 +65,31 @@ export async function reviewsForPull(
   }));
 }
 
+/** The review one run produced, with its findings; undefined when it produced none. */
+export async function reviewForRun(
+  db: DbOrTx,
+  runId: string,
+): Promise<{ review: ReviewRow; findings: FindingRow[] } | undefined> {
+  // `reviews.run_id` carries a plain index, not a unique constraint, so
+  // `.limit(1)` alone would pick an arbitrary row if a run ever wrote two.
+  // Newest wins, deterministically.
+  const [review] = await db
+    .select()
+    .from(t.reviews)
+    .where(eq(t.reviews.runId, runId))
+    .orderBy(desc(t.reviews.createdAt))
+    .limit(1);
+  if (!review) return undefined;
+  // Ordered so the same run always renders in the same order — this response
+  // is read by an agent, and a shuffled list reads as a changed review.
+  const findings = await db
+    .select()
+    .from(t.findings)
+    .where(eq(t.findings.reviewId, review.id))
+    .orderBy(t.findings.file, t.findings.startLine);
+  return { review, findings };
+}
+
 export async function getReview(db: DbOrTx, reviewId: string): Promise<ReviewRow | undefined> {
   const [row] = await db.select().from(t.reviews).where(eq(t.reviews.id, reviewId));
   return row;

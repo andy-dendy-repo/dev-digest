@@ -29,6 +29,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — Clickable rows hold sibling buttons, never nested ones.** Make the row a plain `div onClick` and put a real `<button aria-expanded>` (toggle) next to the action buttons; a `div role="button"` with an `onKeyDown` toggles when Enter is pressed on a nested button too (keydown bubbles). See `ReviewRunAccordion` header. (`client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.tsx`)
 - **2026-11-27 — "Open/scroll this item" from elsewhere is an imperative handle, not a prop + nonce + effect.** `ReviewRunAccordion` exposes `reveal()` via a React 19 `ref` prop; `FindingsTab` keeps handles in a `Map` filled by a callback ref (with cleanup). (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsTab/FindingsTab.tsx`)
 - **2026-11-28 — `Modal` children get no padding.** Wrap the body in a padded container (`s.body`, as `CreateAgentModal` does), because `vendor/ui/kit/Modal.tsx` renders children flush to the edge. (`client/src/vendor/ui/kit/Modal.tsx`)
+- **2026-12-01 — Sticky elements on the PR page must offset by the PR header height.** `PrDetailHeader` is itself `sticky; top:0` in AppFrame's `<main>` scroller, so a nested sticky at `top:0` sticks *under* it and looks broken; use `top: var(--pr-header-h)` via `PR_HEADER_HEIGHT_VAR` (`pulls/[number]/_components/pr-layout.ts`), which `usePublishHeaderHeight` keeps up to date.
+- **2026-12-01 — Feed findings to the diff viewer as data, not hooks.** `components/diff-viewer` takes an optional `DiffFindingApi` prop built in `DiffTab/useDiffFindings.ts`; keep `@/lib/hooks/*` out of `diff-viewer/*` so the skills `VersionPanel` consumer and the smoke test keep working without providers.
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -48,6 +50,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-21 — Finding status tags are lowercase in the DOM.** Query `accepted`/`dismissed` tags with `/^dismissed$/i`, not `"Dismissed"`, because the messages are lowercase and any uppercase look is styling; `getByText("Dismissed")` fails. (`client/messages/en/prReview.json` › `finding.dismissed`)
 - **2026-11-27 — `Error: Not implemented: window.confirm` in a passing test.** jsdom has no `confirm`; a test reached a confirm it did not stub (e.g. Enter on a focused button inside a `role="button"` header). Stub with `vi.spyOn(window, "confirm").mockReturnValue(…)` and check which element has focus. (`client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.test.tsx`)
 - **2026-11-28 — Many tests fail with "Invalid hook call" after adding a dependency.** Add the package to `test.server.deps.inline` in `vitest.config.ts`: tests resolve React to Next's bundled copy (Vite aliases + a CJS require hook), but an externalized ESM dep goes through Node's ESM resolver and loads `node_modules` React, so two Reacts run side by side. (`client/vitest.config.ts`, `client/src/test/next-react-hook.ts`)
+- **2026-12-01 — `providers.test.tsx` "stays silent for a mutation…" fails with an `Internal error` toast.** `Providers` → `RepoProvider` queries the real API at `NEXT_PUBLIC_API_BASE` (default `:3001`); a running dev API that returns 500 leaks into the test. Run `NEXT_PUBLIC_API_BASE=http://localhost:1 pnpm test` or stop the dev API.
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -69,6 +72,8 @@ Next special files + server page shells with metadata + client namespace pick (F
 `useRunEvents` used `React.useEffectEvent`, missing from Next's bundled React; replaced with a ref, banned by lint, vitest now runs on Next's React (fails on the old code), e2e flow 09 mounts the hook (fails on the old code). Hermetic e2e 9/9.
 ### 2026-11-28 — M2 Conventions page
 `/repos/:repoId/conventions` (cards with inline rule edit, GitHub evidence link, Accept/Reject toggles, Deselect all) + `ConventionSkillModal` keyed on the server draft; `MarkdownEditor` promoted to `components/skills/`; nav item + `g c`; repo switcher keeps the repo-scoped section.
+### 2026-12-01 — M3 Smart Diff (client)
+Files changed tab groups by role (sticky `SmartDiffGroup`, `● N` files-with-findings, docs/boilerplate folded), findings inline via `FindingCard` (promoted to `components/finding-card`), Smart/Original order, shared comments toggle. Client mirrors the server's latest-per-agent rule in `DiffTab/helpers.ts` — keep both in sync.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

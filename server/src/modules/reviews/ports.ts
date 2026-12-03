@@ -91,6 +91,13 @@ export interface PullLookupPort {
 export interface ReviewsPort {
   /** Reviews of a PR, newest first, each with its findings (`agent_name` left null). */
   reviewsForPull(prId: string): Promise<ReviewRecord[]>;
+  /**
+   * The single review one run produced, with its findings (`agent_name` left
+   * null); undefined when the run produced none (failed or cancelled).
+   * Callers that want one run's findings must not read `reviewsForPull` and
+   * filter: that returns every agent's every historical review for the PR.
+   */
+  reviewForRun(runId: string): Promise<ReviewRecord | undefined>;
   /** Delete a review (+ findings, cascade) in the workspace; false when not found there. */
   deleteReview(workspaceId: string, reviewId: string): Promise<boolean>;
   /** Workspace that owns a finding (via review → PR); undefined when it does not exist. */

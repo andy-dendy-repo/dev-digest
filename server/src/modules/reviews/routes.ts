@@ -50,6 +50,7 @@ export function createReviewService(container: Container): ReviewService {
  * reviews module.
  *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
+ *   GET    /runs/:id/review                            → the review THIS run produced
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
@@ -180,6 +181,18 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       const { workspaceId } = await getContext(container, req);
       await service.cancelRun(workspaceId, req.params.id);
       return { ok: true as const };
+    },
+  );
+
+  // One run's own review. `/pulls/:id/reviews` returns every agent's every
+  // historical review for the PR — hundreds of KB on a large PR — so clients
+  // that just ran one agent read this instead of fetching and filtering.
+  app.get(
+    '/runs/:id/review',
+    { schema: { params: IdParams, response: { 200: ReviewRecord } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return service.reviewForRun(workspaceId, req.params.id);
     },
   );
 

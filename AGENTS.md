@@ -19,6 +19,7 @@ This file is a map. Module rules live in each module's own `AGENTS.md`.
 | `server/` | Fastify API + Drizzle/Postgres, repo-intel indexer | **pnpm** | [server/AGENTS.md](server/AGENTS.md) |
 | `client/` | Next.js studio UI | **pnpm** | [client/AGENTS.md](client/AGENTS.md) |
 | `reviewer-core/` | Pure review engine (diff → prompt → LLM → findings) | **npm** | [reviewer-core/AGENTS.md](reviewer-core/AGENTS.md) |
+| `mcp/` | Local stdio MCP server (HTTP client of the API) | **npm** | [mcp/AGENTS.md](mcp/AGENTS.md) |
 | `e2e/` | Deterministic browser e2e | **npm** | [e2e/AGENTS.md](e2e/AGENTS.md) |
 | `docs/` · `specs/` · `INSIGHTS.md` | Cross-module docs, specs, lessons | — | — |
 

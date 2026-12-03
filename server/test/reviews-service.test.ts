@@ -181,6 +181,9 @@ class FakeReviews implements ReviewsPort {
   async reviewsForPull() {
     return this.records;
   }
+  async reviewForRun(runId: string) {
+    return this.records.find((r) => r.run_id === runId);
+  }
   async deleteReview() {
     return true;
   }
@@ -648,6 +651,31 @@ describe('ReviewService (port fakes)', () => {
     reviews.records = [base, { ...base, id: 'r2', agent_id: 'gone' }, { ...base, id: 'r3', agent_id: null }];
     const out = await service.reviewsForPull(WS, PULL.id);
     expect(out.map((r) => r.agent_name)).toEqual(['Security', null, null]);
+  });
+
+  it('reviewForRun returns that run\'s review, with agent_name filled from the agents port', async () => {
+    const { service, reviews } = makeService();
+    const base: ReviewRecord = {
+      id: 'r1', pr_id: PULL.id, agent_id: 'agent-1', run_id: 'run-9', agent_name: null, kind: 'review',
+      verdict: 'request_changes', summary: 's', score: 72, model: 'gpt-4.1', created_at: '2026-01-01T00:00:00.000Z', findings: [],
+    };
+    reviews.records = [base, { ...base, id: 'r2', run_id: 'run-other' }];
+    const out = await service.reviewForRun(WS, 'run-9');
+    expect(out).toMatchObject({ id: 'r1', run_id: 'run-9', agent_name: 'Security' });
+  });
+
+  it('reviewForRun: a run that produced no review is 404, not an empty record', async () => {
+    const { service } = makeService();
+    await expect(service.reviewForRun(WS, 'run-9')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('reviewForRun: a run of another workspace is 404 before any review is read', async () => {
+    const { service, reviews } = makeService();
+    reviews.records = [{
+      id: 'r1', pr_id: PULL.id, agent_id: 'agent-1', run_id: 'run-9', agent_name: null, kind: 'review',
+      verdict: 'approve', summary: 's', score: 90, model: 'gpt-4.1', created_at: '2026-01-01T00:00:00.000Z', findings: [],
+    }];
+    await expect(service.reviewForRun('other-ws', 'run-9')).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('actOnFinding: a finding of another workspace is 404', async () => {

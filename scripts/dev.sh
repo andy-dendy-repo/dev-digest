@@ -78,6 +78,9 @@ install_if_needed server
 # reviewer-core's RAW source is imported by the API at runtime (tsconfig alias);
 # without its deps the API crashes at boot with ERR_MODULE_NOT_FOUND. It uses npm.
 [ -d reviewer-core/node_modules ] || { log "installing deps in reviewer-core"; (cd reviewer-core && npm ci); }
+# mcp/ is a stdio MCP server: the editor spawns it, not this script. Installing
+# its deps here only means `.mcp.json` works right after a clone. It uses npm.
+[ -d mcp/node_modules ] || { log "installing deps in mcp"; (cd mcp && npm ci); }
 
 # --- migrate + seed ----------------------------------------------------------
 log "applying migrations"

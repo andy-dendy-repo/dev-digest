@@ -13,6 +13,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
 - **2026-11-27 — `withTimeout` cannot time out synchronous work.** Don't wrap a sync call as `withTimeout(Promise.resolve().then(() => syncFn()), ms)` expecting a cap, because the sync call runs inside the same microtask drain and the race settles before the timer (a macrotask) can fire; the repo-intel per-file parse "watchdog" was such a no-op and was removed. A real cap needs a worker thread. (`server/src/modules/repo-intel/pipeline/parse-file.ts`)
+- **2026-12-01 — `buildTestApp` can't show a seeded `ready` intent.** It installs `offlineIntent`, whose `get` always answers `deriving`; tests that read seeded `pr_intent` rows (e.g. `seed-smart-diff.it.test.ts`) must use `buildApp` with an LLM mock override and assert 0 calls.
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -28,6 +29,9 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — `buildApp` reaps every `running` agent run on boot, in every test that builds an app.** Re-set a fixture run to `running` after `buildApp` when a test needs one in flight (e.g. cancel/ownership tests), because rows inserted in `beforeAll` are flipped to `failed` by the next app's reaper. (`server/src/app.ts`, `server/test/contracts-access.it.test.ts`)
 - **2026-11-27 — The seed writes skills and links directly, bypassing the skills service's trust rule.** Seeded `community`/`imported_file` skills keep the `enabled` flag from `seed-skills.ts` (e.g. `secret-leakage-gate` is enabled) because the seed inserts rows itself; links go to `agent_skills` without an agent version bump and only when the agent has no links yet, so a re-seed never overwrites a user's Skills tab. Keep `seed-data.test.ts` green: it checks every seeded skill against `CreateSkillRequest` and every built-in prompt against `docs/agent-prompts/*.md`. (`server/src/db/seed.ts`, `server/src/db/seed-skills.ts`)
 - **2026-11-28 — App-level tests fake clone files with `overrides.cloneReader` (`MockCloneReader`) and the repo-intel facade with a partial cast.** Pass `repoIntel: { getConventionSamples: async () => [...] } as unknown as RepoIntel` when a route needs one facade method, because the full facade is large and `buildApp` never calls the rest. (`server/test/conventions.it.test.ts`, `server/src/platform/container.ts`)
+- **2026-12-01 — Malformed route params return 422, not 400.** The app's validation error handler maps Zod `params` failures (e.g. `IdParams` uuid) to 422 `validation_error`; assert 422 in route tests (`smart-diff.it.test.ts`).
+- **2026-12-03 — A numeric route param needs an upper bound, not just `.positive()`.** `z.coerce.number().int().positive()` on a column typed `int4` lets an oversized value through to Postgres, which raises 22003 and surfaces as a generic 500 instead of a 422; add `.max(2_147_483_647)`. (`server/src/modules/pulls/domain.ts`)
+- **2026-12-03 — A route whose path adds a segment must reuse the existing param name.** `/repos/:id/pulls/:number` had to keep `:id`, not `:repoId`, because find-my-way throws at app boot when two different param names occupy the same position as an existing route (`/repos/:id/pulls`); every test that builds the app fails with it. (`server/src/modules/pulls/routes.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -46,6 +50,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
 - **2026-11-27 — `Error: Expected Reaper to map exposed port 8080` fails every `*.it.test.ts` at once.** Testcontainers' Ryuk reaper loses a start race when several suites (or other agents' runs) share the Docker daemon; a single file passes. Run `TESTCONTAINERS_RYUK_DISABLED=true pnpm test` (the helpers stop their containers in `afterAll`). (`server/test/helpers/pg.ts`)
+- **2026-12-03 — A route test gets 500 with a generic body where it expected 200.** Usually the *fixture* violates the route's `schema.response`, not the code: seeding `verdict: 'changes_requested'` (not in `Verdict`) made `GET /runs/:id/review` throw `ResponseSerializationError`. Check the fixture against the contract enum before debugging the handler. (`server/src/vendor/shared/contracts/review-api.ts`, `server/test/mcp-lookup-routes.it.test.ts`)
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -71,6 +76,10 @@ Failed jobs no longer crash the API (`done` gets a handler), Octokit failures be
 Fourth built-in agent (`TEST_QUALITY_REVIEWER_PROMPT`, deliberately general so the skills carry the checklists), ten seeded skills with v1 snapshots (Security Reviewer 3 of 6 effective, Test Quality 3 of 3, `api-breaking-changes` unlinked), `examples/skills/flaky-test-patterns.zip` for the import flow. Covered by `seed-skills.it.test.ts` (idempotency incl. user link choices) and `seed-data.test.ts`.
 ### 2026-11-28 — M2 conventions extractor (server)
 `modules/conventions/` (6 routes, one structured call per run, grounding before the write, status pending/accepted/rejected, skill from accepted with `evidence_files`), migrations 0013/0014, `NewSkill.evidenceFiles`, `overrides.cloneReader`, seeded demo conventions. Live: 12 grounded candidates on dev-digest in 38 s.
+### 2026-12-01 — M3 Smart Diff (server)
+New `modules/smart-diff/`: pure `classifyFile` (ordered globs in `constants.ts`, first match wins, `**/dist/**`/`**/build/**` any depth), `latestFindingsPerAgent`, `GET /pulls/:id/smart-diff` (workspace-scoped, no LLM/GitHub). Seeded demo PR #484 (`seed-smart-diff.ts`). Classifier is the L08 import target.
+### 2026-12-03 — M4: two lookup routes for the MCP server
+Added `GET /runs/:id/review` (findings of one run; `GET /pulls/:id/reviews` returns every review of the PR and is 300 KB–1 MB on a busy PR) and `GET /repos/:id/pulls/:number` (number → uuid without `listForRepo`, which syncs from GitHub). Both go routes → service → port → repository; no migration, no container change. Covered by `mcp-lookup-routes.it.test.ts` (incl. cross-workspace 404 and a zero-GitHub-call assertion).
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
