@@ -300,6 +300,7 @@ export interface MockGitOptions {
 export class MockGitClient implements GitClient {
   public cloned: { repo: RepoRef; url: string }[] = [];
   public syncs: { repo: RepoRef; branch: string }[] = [];
+  public branchFetches: { repo: RepoRef; branch: string }[] = [];
   public readAtCalls: { repo: RepoRef; ref: string; path: string }[] = [];
   private syncedHead?: string;
 
@@ -313,6 +314,9 @@ export class MockGitClient implements GitClient {
     return { path: this.clonePathFor(repo) };
   }
   async fetchPullHead(): Promise<void> {}
+  async fetchBranch(repo: RepoRef, branch: string): Promise<void> {
+    this.branchFetches.push({ repo, branch });
+  }
   async sync(repo: RepoRef, branch: string): Promise<{ head: string }> {
     this.syncs.push({ repo, branch });
     // After a sync, HEAD advances to syncedHead (or stays at head if unset).

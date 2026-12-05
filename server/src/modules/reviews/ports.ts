@@ -145,9 +145,12 @@ export type Logger = {
   debug: (obj: unknown, msg?: string) => void;
 };
 
+/** A progress line from the diff source (where the diff came from, what failed). */
+export type DiffNote = (msg: string) => void;
+
 /** Where a review gets the PR's unified diff from. */
 export interface DiffSource {
-  load(pull: ReviewPull, repo: ReviewRepoRef): Promise<UnifiedDiff>;
+  load(pull: ReviewPull, repo: ReviewRepoRef, note?: DiffNote): Promise<UnifiedDiff>;
 }
 
 /** A queued run: the agent to execute and its pre-created run id. */

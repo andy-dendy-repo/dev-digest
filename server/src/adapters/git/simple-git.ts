@@ -222,9 +222,20 @@ export class SimpleGitClient implements GitClient {
 
   async fetchPullHead(repo: RepoRef, n: number): Promise<void> {
     // Fetch the PR head ref into a local ref (GitHub exposes pull/<n>/head).
+    // `+` force-updates `pr-<n>`: after a force-push the new head is not a
+    // fast-forward of the old one, and git would reject the fetch.
     const dest = this.clonePathFor(repo);
     await this.scrubRemote(dest, repo);
-    await (await this.netGit(dest)).fetch(['origin', `pull/${n}/head:pr-${n}`]);
+    await (await this.netGit(dest)).fetch(['origin', `+pull/${n}/head:pr-${n}`]);
+  }
+
+  async fetchBranch(repo: RepoRef, branch: string): Promise<void> {
+    // Remote-tracking ref only: HEAD and the working tree stay where the
+    // indexer left them. No `--depth`: history is filled in down to commits
+    // the clone already has, so `origin/<branch>...<pr head>` finds a merge base.
+    const dest = this.clonePathFor(repo);
+    await this.scrubRemote(dest, repo);
+    await (await this.netGit(dest)).fetch(['origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
   }
 
   async sync(repo: RepoRef, branch: string): Promise<{ head: string }> {

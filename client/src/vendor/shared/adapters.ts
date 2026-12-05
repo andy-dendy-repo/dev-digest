@@ -245,6 +245,14 @@ export interface GitClient {
   clone(repo: RepoRef, url: string, opts?: CloneOptions): Promise<{ path: string }>;
   fetchPullHead(repo: RepoRef, n: number): Promise<void>;
   /**
+   * Fetch the tip of `branch` into `refs/remotes/origin/<branch>` only. Never
+   * moves HEAD or the working tree (unlike `sync`, which resets the checkout
+   * repo-intel indexes), so it is safe before any diff. A review diffs
+   * `origin/<base>...head`: a base older than the PR's fork point would pull
+   * every commit merged since into the diff.
+   */
+  fetchBranch(repo: RepoRef, branch: string): Promise<void>;
+  /**
    * Resync an already-cloned repo to the tip of `branch`: fetch from origin and
    * advance the local working tree to `origin/<branch>`. Unlike `clone`'s bare
    * `fetch` (which only moves remote-tracking refs), this moves local HEAD so a
