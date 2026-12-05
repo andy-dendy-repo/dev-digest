@@ -8,7 +8,8 @@ import type {
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { PullRecord, PullsRepoRef, PullsServiceDeps } from './ports.js';
-import { deriveReviewStatus, sortBriefs, toFindingBrief } from './status.js';
+import type { ListPullsQuery } from './domain.js';
+import { deriveReviewStatus, pagePulls, sortBriefs, toFindingBrief, type PullsPage } from './status.js';
 
 /**
  * Diff stats aren't on GitHub's PR-list payload, so freshly imported PRs land
@@ -80,6 +81,12 @@ export class PullsService {
         cost_usd: costs.get(r.id) ?? null,
       };
     });
+  }
+
+  /** One filtered page of the PR list (see `pagePulls`); `total` feeds the `x-total-count` header. */
+  async listPage(workspaceId: string, repoId: string, query: ListPullsQuery): Promise<PullsPage<PrMeta>> {
+    const list = await this.listForRepo(workspaceId, repoId);
+    return pagePulls(list, { status: query.status, page: query.page, perPage: query.per_page });
   }
 
   /**

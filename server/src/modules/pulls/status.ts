@@ -99,3 +99,24 @@ export function deriveReviewStatus(args: {
   if (updatedAt && now - updatedAt.getTime() > staleMs) return 'stale';
   return 'reviewed';
 }
+
+/** One page of the PR list plus the number of PRs that matched the filter. */
+export interface PullsPage<T> {
+  items: T[];
+  total: number;
+}
+
+/**
+ * Filter the PR list by review status, order it newest first (by
+ * `updated_at`) and cut out one 1-based page.
+ */
+export function pagePulls<T extends { status: PrStatus; updated_at?: string | null }>(
+  list: T[],
+  query: { status?: PrStatus; page: number; perPage: number },
+): PullsPage<T> {
+  const matching = query.status ? list.filter((p) => p.status === query.status) : list;
+  const sorted = [...matching].sort((a, b) => ((a.updated_at ?? '') < (b.updated_at ?? '') ? -1 : 1));
+  const offset = query.page * query.perPage;
+  const items = sorted.slice(offset, offset + query.perPage);
+  return { items, total: items.length };
+}
