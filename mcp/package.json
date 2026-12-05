@@ -1,0 +1,26 @@
+{
+  "name": "@devdigest/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local stdio MCP server exposing DevDigest to a coding agent. An HTTP client of the API on :3001 — it imports no server source and never touches the database.",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "layercheck": "depcruise src --config .dependency-cruiser.cjs",
+    "test": "vitest run --exclude '**/*.it.test.ts'",
+    "test:it": "vitest run .it.test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@types/node": "^22.10.5",
+    "dependency-cruiser": "^17.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.9"
+  }
+}

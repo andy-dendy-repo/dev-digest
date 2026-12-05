@@ -60,19 +60,19 @@
     "security": {
       "area": "full-stack",
       "maxSeverity": "critical",
-      "include": ["server/src/**/*.ts", "reviewer-core/src/**/*.ts", "client/src/**/*.{ts,tsx}", "**/.env*", ".github/workflows/*.{yml,yaml}", "**/docker-compose*.yml", "client/next.config.*"],
+      "include": ["server/src/**/*.ts", "reviewer-core/src/**/*.ts", "mcp/src/**/*.ts", "client/src/**/*.{ts,tsx}", "**/.env*", ".github/workflows/*.{yml,yaml}", "**/docker-compose*.yml", "client/next.config.*"],
       "exclude": ["**/*.test.{ts,tsx}", "**/vendor/shared/**"]
     },
     "zod": {
       "area": "full-stack",
       "maxSeverity": "major",
-      "include": ["**/vendor/shared/**/*.ts", "server/src/**/routes.ts", "**/*schema*.ts", "reviewer-core/src/**/*.ts"],
+      "include": ["**/vendor/shared/**/*.ts", "server/src/**/routes.ts", "**/*schema*.ts", "reviewer-core/src/**/*.ts", "mcp/src/contracts.ts", "mcp/src/config.ts", "mcp/src/tools/**/*.ts"],
       "exclude": ["**/*.test.ts", "server/src/db/**"]
     },
     "typescript-expert": {
       "area": "full-stack",
       "maxSeverity": "major",
-      "include": ["server/src/**/*.ts", "reviewer-core/src/**/*.ts", "client/src/**/*.{ts,tsx}"],
+      "include": ["server/src/**/*.ts", "reviewer-core/src/**/*.ts", "mcp/src/**/*.ts", "client/src/**/*.{ts,tsx}"],
       "exclude": ["**/*.test.{ts,tsx}", "**/vendor/shared/**"]
     }
   },
@@ -116,6 +116,26 @@
       "command": "pnpm exec tsc --noEmit",
       "requires": ["client/node_modules"],
       "install": "pnpm install (client/)",
+      "severity": "critical"
+    },
+    {
+      "id": "typecheck-mcp",
+      "type": "tsc",
+      "include": ["mcp/**/*.ts"],
+      "cwd": "mcp",
+      "command": "npm run --silent typecheck",
+      "requires": ["mcp/node_modules"],
+      "install": "npm ci (mcp/)",
+      "severity": "critical"
+    },
+    {
+      "id": "mcp-layer",
+      "type": "depcruise",
+      "include": ["mcp/src/**/*.ts"],
+      "cwd": "mcp",
+      "command": "npm run --silent layercheck",
+      "requires": ["mcp/node_modules"],
+      "install": "npm ci (mcp/)",
       "severity": "critical"
     },
     {

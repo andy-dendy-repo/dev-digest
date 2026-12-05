@@ -8,6 +8,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## What Works
 <!-- Approaches and solutions that proved themselves. -->
 - **2026-11-26 — Skill evals: test the rules the code can't show.** When evaluating a repo-specific skill in `.claude/skills/`, assert on rules not visible in existing code (don't extend an `export *` barrel, stay inside the module, `queryOptions`), because baseline agents copy visible conventions (`_components/` nesting, promotion to `src/lib/`) and those assertions passed 13/15 with and without the skill. (`.claude/skills/frontend-ui-architecture/evals/`)
+- **2026-12-01 — pr-self-review: write each filled reviewer brief to `RUN/briefs/<batch>.md` and point the subagent at the file.** Keeps 17 parallel launches short and identical to the brief; in a `git worktree` the run dir is `.git/worktrees/<name>/pr-self-review/run`. Fix introduced findings once, then accept the remaining minors — every re-run surfaces fresh nits.
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
@@ -21,6 +22,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
 - **2026-11-21 — The two `vendor/shared` contract copies have drifted.** Before changing or relying on a Zod contract, `diff -r server/src/vendor/shared client/src/vendor/shared` and update both deliberately, because each package resolves `@devdigest/shared` to its own unlinked copy. (`server/src/vendor/shared`, `client/src/vendor/shared`)
+- **2026-12-03 — A new top-level module needs three tooling edits before an agent can work in it.** Add it to `MODULES` in `.claude/agents/hooks/guard.mjs`, to `PATH_PROFILES["test-paths"].include` in the same file, and route its globs in `.claude/skills/pr-self-review/skill-map.json`; otherwise subagents cannot run its commands, `test-writer` cannot write a test there, and self-review silently skips the new code. (`.claude/agents/hooks/guard.mjs`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -33,6 +35,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
+- **2026-12-01 — Server typecheck in a fresh git worktree fails in `adapters/llm/openai.ts`: "Type 'unknown' is not assignable to type 'T'".** The server type-checks against `reviewer-core` source; run `npm ci` in the worktree's `reviewer-core/` too, not only `pnpm install` in `server/`.
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -59,7 +62,11 @@ Stacked PRs spec → server → UI → seed/e2e → agent docs. API Contract Rev
 ### 2026-11-29 — test-writer, architecture-reviewer, plan-verifier, doc-writer
 Added four subagents on `feat/subagents` (PR #42) from a planner plan plus 3 parallel external researches; sources in `.claude/agents/README.md`. Write limits are enforced by subagent-scoped `hooks: PreToolUse` → `.claude/agents/hooks/guard.mjs` (profiles readonly-bash, test-bash, test-paths, doc-paths), with `mutate.mjs` for one-mutation checks; 15 node tests.
 Not done: live smoke runs of the four agents (they need a session restart to appear in the Agent tool).
+### 2026-12-03 — M4 devdigest-mcp, delivered as one PR
+Fifth top-level package `mcp/` plus two server lookup routes, `.mcp.json`, `mcp.yml`, and the guard/skill-map wiring. The MCP adapter is an HTTP client of the API, so no onion ring moved and the layer-check baseline stayed `[]`.
+Left out on purpose: `get_blast_radius` (the exercise) and any e2e coverage (the runner only drives `agent-browser`).
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
 - **2026-11-26 — Should the onion layer check gate CI?** It is not in `server-unit.yml` / `reviewer-core.yml` yet. CI would need `npm ci` in reviewer-core before depcruise runs from `server/`, or the `resolvable` rule fails.
+- **2026-12-01 — Should the server return the selected finding ids in `SmartDiff`?** Today client (`DiffTab/helpers.ts`) and server (`smart-diff/helpers.ts`) both implement latest-review-per-agent; a contract field would remove the duplicate rule. The PR list FINDINGS column still uses the single newest review.

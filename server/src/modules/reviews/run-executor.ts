@@ -4,7 +4,7 @@ import { RunLogger } from '../../platform/run-logger.js';
 import { PersistenceError } from '../../platform/errors.js';
 import type { ReviewPull, ReviewRepoRef } from './domain.js';
 import type { Logger, Persisted, ReviewRunExecutorDeps, RunExecutor, RunJob } from './ports.js';
-import { REVIEW_STRATEGY } from './constants.js';
+import { EMPTY_DIFF_ERROR, REVIEW_STRATEGY } from './constants.js';
 import { ageText, taskLine } from './helpers.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
@@ -90,12 +90,20 @@ export class ReviewRunExecutor implements RunExecutor {
 
     let diff: UnifiedDiff;
     try {
-      diff = await runLog.step('Loading PR diff', () => this.deps.diffs.load(pull, repo), {
-        kind: 'tool',
-      });
+      diff = await runLog.step(
+        'Loading PR diff',
+        () => this.deps.diffs.load(pull, repo, (msg) => runLog.info(msg)),
+        { kind: 'tool' },
+      );
     } catch (err) {
       runLog.error(`Failed to load PR diff: ${(err as Error).message}`);
       await failAll(`Failed to load PR diff: ${(err as Error).message}`);
+      return;
+    }
+    if (diff.files.length === 0) {
+      // Never send an empty diff to the model: it "approves" nothing with a perfect score.
+      runLog.error(EMPTY_DIFF_ERROR);
+      await failAll(EMPTY_DIFF_ERROR);
       return;
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);

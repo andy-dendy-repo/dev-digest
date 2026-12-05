@@ -96,6 +96,22 @@ export class PullsService {
     return { synced: prs.length, reviewTriggered: false };
   }
 
+  /**
+   * One PR addressed as repo + GitHub number, straight from storage.
+   *
+   * Deliberately not `listForRepo` filtered: that call syncs from GitHub,
+   * upserts every PR and backfills detail for up to BACKFILL_LIMIT of them —
+   * seconds of work and GitHub rate limit for what callers use as a lookup.
+   * `status` is the stored GitHub state, as in `getDetail`'s offline path;
+   * the review-derived status belongs to the list view.
+   */
+  async getByNumber(workspaceId: string, repoId: string, number: number): Promise<PrMeta> {
+    const repo = await this.requireRepo(workspaceId, repoId);
+    const pull = await this.deps.pulls.findByNumber(workspaceId, repo.id, number);
+    if (!pull) throw new NotFoundError(`Pull request #${number} not found in this repo`);
+    return toPrFields(pull, pull.status);
+  }
+
   /** Full PR detail: refreshed from GitHub when possible, else the stored snapshot. */
   async getDetail(workspaceId: string, prId: string): Promise<PrDetail> {
     const { pull, repo } = await this.requirePull(workspaceId, prId);
@@ -117,7 +133,7 @@ export class PullsService {
       );
       const stored = await this.deps.pulls.storedDetail(pull.id);
       return {
-        ...toPrFields(pull, pull.status as PrDetail['status']),
+        ...toPrFields(pull, pull.status),
         body: pull.body ?? null,
         files: stored.files,
         commits: stored.commits,

@@ -30,6 +30,8 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 | server-unit | `server/` | unit (hermetic) | vitest | `server-unit.yml` | no |
 | server-integration | `server/` | integration (real Postgres) | vitest | `server-integration.yml` | **yes** |
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
+| mcp | `mcp/` | unit + stdio smoke (hermetic) | vitest | `mcp.yml` | no |
+| mcp contract | `mcp/` | contract vs. a live API (`*.it.test.ts`) | vitest | — (local) | yes (stack) |
 | shared contracts | `server/`+`client/` | `vendor/shared` copies identical | `diff -r` | `shared-contracts.yml` | no |
 | e2e web | `e2e/` | browser e2e (deterministic) | agent-browser + `run.ts` | `e2e-web.yml` | yes (stack) |
 
@@ -53,6 +55,18 @@ Docker is unavailable.
 **reviewer-core** — the pure engine: `toReview` selection, prompt construction,
 and a `run` with a stubbed model → grounded findings. No DB / GitHub / FS.
 
+**mcp** — the stdio MCP server's tools, driven through a stubbed `fetch`, plus
+one test that spawns the real process against a `node:http` stub and asserts the
+five tools, their annotations, and that nothing but JSON-RPC reaches stdout.
+`no-direct-fetch.test.ts` covers the half of the package boundary
+dependency-cruiser cannot see (`fetch` is a global, not an import).
+
+**mcp contract** — `mcp/test/api-contract.it.test.ts` parses real API responses
+with `mcp/src/contracts.ts`, which is a second, zod-4 copy of contracts the
+server writes in zod 3 and so can drift. It needs `./scripts/dev.sh` and
+self-skips without it. Not in CI: it would need the whole stack, and the drift it
+catches is caught at the next local run. It starts no review (that needs a key).
+
 **e2e web** — see `e2e/README.md`. Deterministic agent-browser flows over the
 main journeys (boot → PR list → PR detail; agents) against a real seeded stack.
 No `chat`, no model key.
@@ -63,6 +77,8 @@ No `chat`, no model key.
 # per package
 cd client        && pnpm test           # + pnpm typecheck, pnpm lint
 cd reviewer-core && npm test
+cd mcp           && npm test           # + npm run typecheck, npm run layercheck
+cd mcp           && npm run test:it    # needs ./scripts/dev.sh; self-skips without it
 
 # server — the unit/integration split (see note below)
 cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docker

@@ -1,0 +1,49 @@
+# mcp suite — the local stdio MCP server (@devdigest/mcp).
+# An HTTP client of the DevDigest API: it imports no server source, so unlike
+# reviewer-core it needs no path filter on server/src/vendor/shared/**.
+# Tests are hermetic (fetch is stubbed; the stdio smoke test spawns the real
+# process against a node:http stub). Uses npm (package-lock.json).
+name: mcp
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mcp/**'
+      - '.github/workflows/mcp.yml'
+  pull_request:
+    paths:
+      - 'mcp/**'
+      - '.github/workflows/mcp.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      # The package boundary is a rule, not a convention: see .dependency-cruiser.cjs.
+      - run: npm run layercheck
+
+      - run: npm test

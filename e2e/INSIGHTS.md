@@ -7,6 +7,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 
 ## What Works
 <!-- Approaches and solutions that proved themselves. -->
+- **2026-12-01 — Assert counts and order with one `eval` returning a delimited string.** `find role img … --name X` fails when several elements share the name (two `Has findings` dots); `eval` that returns e.g. `dots:2` or `pnpm-lock.yaml|groups:0` plus `assert.stdoutIncludes` checks several facts in one step (`12-pr-smart-diff.flow.json`).
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
@@ -34,6 +35,8 @@ Added a `wait --text "Cost"` step (PR list COST column) to `02-repo-pulls-detail
 First real run of the suite on this machine: fixed flow 02's `Cost` → `COST` (broken since the cost-badge commit, never run), added FINDINGS column + preview steps, and fixed the row-click race in flows 04/05. `npm run e2e:hermetic`: 7/7 pass.
 ### 2026-11-28 — M2 conventions flow 10
 Added `10-conventions.flow.json` (sidebar → Conventions → `1 of 3 accepted` → skill modal → Cancel) over seeded candidates; `./scripts/e2e.sh`: 10/10 pass.
+### 2026-12-01 — M3 Smart Diff flow
+Added `12-pr-smart-diff` on seeded PR #484 (group order, folded boilerplate, `● 2`, dots, inline findings, Original order); filled README rows 08/09.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

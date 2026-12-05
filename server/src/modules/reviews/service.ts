@@ -175,6 +175,21 @@ export class ReviewService {
     }));
   }
 
+  /**
+   * The review one run produced, with its findings and the agent's name.
+   * 404 when the run is not in this workspace, or produced no review because
+   * it failed or was cancelled.
+   */
+  async reviewForRun(workspaceId: string, runId: string): Promise<ReviewRecord> {
+    await this.assertRunInWorkspace(workspaceId, runId);
+    const review = await this.deps.reviews.reviewForRun(runId);
+    if (!review) throw new NotFoundError('No review for this run');
+    const agent = review.agent_id
+      ? await this.deps.agents.getById(workspaceId, review.agent_id)
+      : null;
+    return { ...review, agent_name: agent?.name ?? null };
+  }
+
   /** The run's trace document; 404 when the run is not in the workspace or has no trace yet. */
   async getRunTrace(workspaceId: string, runId: string): Promise<RunTrace> {
     await this.assertRunInWorkspace(workspaceId, runId);

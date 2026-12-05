@@ -85,6 +85,12 @@ export class ReviewRepository implements ReviewWritePort, ReviewsPort, RunsPort,
     return rows.map(({ review, findings }) => toReviewRecord(review, findings));
   }
 
+  /** The review one run produced, with its findings; `agent_name` null. */
+  async reviewForRun(runId: string): Promise<ReviewRecord | undefined> {
+    const found = await reviewRepo.reviewForRun(this.db, runId);
+    return found ? toReviewRecord(found.review, found.findings) : undefined;
+  }
+
   /** In-flight runs for a PR (status='running') — the server-side source of
    *  truth for "which agents are running now". Joined with the agent name. */
   activeRunsForPull(workspaceId: string, prId: string): Promise<ActiveRun[]> {

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# This package never emits JS (run as source via tsx).
+src/**/*.js
+src/**/*.js.map
+src/**/*.d.ts

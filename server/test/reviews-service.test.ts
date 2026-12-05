@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ActiveRun, Agent, Finding, FindingRecord, LLMProvider, ReviewRecord, RunTrace } from '@devdigest/shared';
+import type { ActiveRun, Agent, Finding, FindingRecord, GitClient, LLMProvider, ReviewRecord, RunTrace } from '@devdigest/shared';
 import type { PrIntentRecord, Review, Skill } from '@devdigest/shared';
 import { MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
 import { RunBus } from '../src/platform/sse.js';
@@ -180,6 +180,9 @@ class FakeReviews implements ReviewsPort {
   owners = new Map<string, string>();
   async reviewsForPull() {
     return this.records;
+  }
+  async reviewForRun(runId: string) {
+    return this.records.find((r) => r.run_id === runId);
   }
   async deleteReview() {
     return true;
@@ -387,6 +390,28 @@ describe('ReviewRunExecutor (port fakes)', () => {
       expect(runs.traces.has(id)).toBe(true);
     }
   });
+
+  it('an empty diff fails every queued run without calling the LLM', async () => {
+    const git = new MockGitClient();
+    git.diff = async () => {
+      throw new Error('bad revision abc123');
+    };
+    const { executor, runs, uow, llm } = makeExecutor({ git });
+    // FakePulls.files defaults to [] — nothing stored either.
+
+    await executor.executeRuns(WS, PULL, REPO, [
+      { agent: agent(), runId: 'run-1' },
+      { agent: agent({ id: 'agent-2', name: 'Perf' }), runId: 'run-2' },
+    ]);
+
+    for (const id of ['run-1', 'run-2']) {
+      expect(runs.completions.get(id)).toMatchObject({ status: 'failed' });
+      expect(runs.completions.get(id)!.error).toMatch(/^PR diff is empty/);
+      expect(runs.traces.has(id)).toBe(true);
+    }
+    expect((llm as MockLLMProvider).calls).toHaveLength(0);
+    expect(uow.reviews).toHaveLength(0);
+  });
 });
 
 // ---------------------------------------------------------------- M3 intent integration
@@ -584,9 +609,76 @@ describe('DiffLoader', () => {
       { path: 'src/config.ts', patch: '@@ -10,3 +10,4 @@\n   port: 3000,\n+  stripeKey: "x",\n   redisUrl: x,' },
       { path: 'logo.png', patch: null },
     ];
-    const diff = await new DiffLoader({ git: () => git, pulls }).load(PULL, REPO);
+    const notes: string[] = [];
+    const diff = await new DiffLoader({ git: () => git, pulls }).load(PULL, REPO, (m) => notes.push(m));
     expect(diff.files.map((f) => f.path)).toEqual(['src/config.ts']);
     expect(diff.files[0]!.hunks[0]!.newLineNumbers).toContain(11);
+    expect(notes).toContain('git diff unavailable (not cloned); using stored GitHub patches');
+    expect(notes).toContain('Diff from stored GitHub patches: 1 file(s)');
+  });
+
+  it('fetches the PR head and the base branch, then diffs origin/<base>...headSha', async () => {
+    const mock = new MockGitClient({ diff: DIFF });
+    const mockDiff = mock.diff.bind(mock);
+    // Typed as the port: the mock's own methods are declared without parameters.
+    const git: GitClient = mock;
+    const calls: string[] = [];
+    git.fetchPullHead = async (repo, n) => void calls.push(`fetch ${repo.owner}/${repo.name}#${n}`);
+    git.fetchBranch = async (repo, branch) => void calls.push(`fetch ${repo.owner}/${repo.name} ${branch}`);
+    git.diff = async (repo, base, head) => {
+      calls.push(`diff ${repo.owner}/${repo.name} ${base}...${head}`);
+      return mockDiff();
+    };
+    const notes: string[] = [];
+
+    const diff = await new DiffLoader({ git: () => git, pulls: new FakePulls() }).load(PULL, REPO, (m) =>
+      notes.push(m),
+    );
+
+    // Both fetches (in any order) before the diff; the diff uses the refreshed remote-tracking base.
+    expect([...calls.slice(0, 2)].sort()).toEqual(['fetch acme/api main', 'fetch acme/api#7']);
+    expect(calls[2]).toBe('diff acme/api origin/main...abc123');
+    expect(calls).toHaveLength(3);
+    expect(diff.files.map((f) => f.path)).toEqual(['src/config.ts']);
+    expect(notes).toContain('Diff from git: 1 file(s)');
+  });
+
+  it('a failed head fetch still tries git diff, and says so', async () => {
+    const git = new MockGitClient({ diff: DIFF });
+    git.fetchPullHead = async () => {
+      throw new Error('network down');
+    };
+    const notes: string[] = [];
+
+    const diff = await new DiffLoader({ git: () => git, pulls: new FakePulls() }).load(PULL, REPO, (m) =>
+      notes.push(m),
+    );
+
+    expect(diff.files.map((f) => f.path)).toEqual(['src/config.ts']);
+    expect(notes).toContain('Could not fetch PR head (network down); trying the local clone');
+  });
+
+  it('a failed base fetch still diffs origin/<base>, and warns the diff may be too wide', async () => {
+    const mock = new MockGitClient({ diff: DIFF });
+    const mockDiff = mock.diff.bind(mock);
+    const git: GitClient = mock;
+    const bases: string[] = [];
+    git.fetchBranch = async () => {
+      throw new Error('network down');
+    };
+    git.diff = async (_repo, base) => {
+      bases.push(base);
+      return mockDiff();
+    };
+    const notes: string[] = [];
+
+    const diff = await new DiffLoader({ git: () => git, pulls: new FakePulls() }).load(PULL, REPO, (m) =>
+      notes.push(m),
+    );
+
+    expect(bases).toEqual(['origin/main']);
+    expect(diff.files.map((f) => f.path)).toEqual(['src/config.ts']);
+    expect(notes).toContain('Could not refresh base main (network down); the diff may include unrelated commits');
   });
 });
 
@@ -648,6 +740,31 @@ describe('ReviewService (port fakes)', () => {
     reviews.records = [base, { ...base, id: 'r2', agent_id: 'gone' }, { ...base, id: 'r3', agent_id: null }];
     const out = await service.reviewsForPull(WS, PULL.id);
     expect(out.map((r) => r.agent_name)).toEqual(['Security', null, null]);
+  });
+
+  it('reviewForRun returns that run\'s review, with agent_name filled from the agents port', async () => {
+    const { service, reviews } = makeService();
+    const base: ReviewRecord = {
+      id: 'r1', pr_id: PULL.id, agent_id: 'agent-1', run_id: 'run-9', agent_name: null, kind: 'review',
+      verdict: 'request_changes', summary: 's', score: 72, model: 'gpt-4.1', created_at: '2026-01-01T00:00:00.000Z', findings: [],
+    };
+    reviews.records = [base, { ...base, id: 'r2', run_id: 'run-other' }];
+    const out = await service.reviewForRun(WS, 'run-9');
+    expect(out).toMatchObject({ id: 'r1', run_id: 'run-9', agent_name: 'Security' });
+  });
+
+  it('reviewForRun: a run that produced no review is 404, not an empty record', async () => {
+    const { service } = makeService();
+    await expect(service.reviewForRun(WS, 'run-9')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('reviewForRun: a run of another workspace is 404 before any review is read', async () => {
+    const { service, reviews } = makeService();
+    reviews.records = [{
+      id: 'r1', pr_id: PULL.id, agent_id: 'agent-1', run_id: 'run-9', agent_name: null, kind: 'review',
+      verdict: 'approve', summary: 's', score: 90, model: 'gpt-4.1', created_at: '2026-01-01T00:00:00.000Z', findings: [],
+    }];
+    await expect(service.reviewForRun('other-ws', 'run-9')).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('actOnFinding: a finding of another workspace is 404', async () => {

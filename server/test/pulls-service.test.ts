@@ -15,6 +15,8 @@ import type {
 
 const REPO: PullsRepoRef = { id: 'repo-1', owner: 'acme', name: 'api' };
 
+const WORKSPACE = 'ws';
+
 function pullRecord(over: Partial<PullRecord> = {}): PullRecord {
   return {
     id: `pr-${over.number ?? 1}`,
@@ -66,6 +68,12 @@ class FakePulls implements PullsPort {
   async findPull(_ws: string, prId: string) {
     const pull = this.rows.find((r) => r.id === prId);
     return pull ? { pull, repo: REPO } : null;
+  }
+  async findByNumber(ws: string, repoId: string, number: number) {
+    // Scoped like the real repository: a fake that ignored `ws` would hide a
+    // cross-workspace leak from every hermetic test.
+    if (ws !== WORKSPACE) return null;
+    return this.rows.find((r) => r.repoId === repoId && r.number === number) ?? null;
   }
   async upsertMany(_ws: string, repoId: string, prs: PrMeta[]) {
     for (const pr of prs) {
@@ -270,6 +278,50 @@ describe('PullsService.getDetail', () => {
   it('unknown PR → NotFoundError', async () => {
     const { service } = makeService({});
     await expect(service.getDetail('ws', 'missing')).rejects.toThrow('Pull request not found');
+  });
+});
+
+describe('PullsService.getByNumber', () => {
+  it('returns the stored PR addressed by repo and GitHub number', async () => {
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 482, title: 'Rate limiting', status: 'merged' }));
+    const { service } = makeService({ pulls });
+    await expect(service.getByNumber(WORKSPACE, REPO.id, 482)).resolves.toMatchObject({
+      id: 'pr-482',
+      number: 482,
+      title: 'Rate limiting',
+      status: 'merged',
+    });
+  });
+
+  it('works with no GitHub token at all — it is a lookup, not a sync', async () => {
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 482 }));
+    // `github: null` makes the factory throw; unlike listForRepo, this use case
+    // must never reach for it.
+    const { service } = makeService({ pulls, github: null });
+    await expect(service.getByNumber(WORKSPACE, REPO.id, 482)).resolves.toMatchObject({
+      number: 482,
+    });
+  });
+
+  it('unknown number → NotFoundError naming the number', async () => {
+    const { service } = makeService({});
+    await expect(service.getByNumber(WORKSPACE, REPO.id, 999)).rejects.toThrow(
+      'Pull request #999 not found in this repo',
+    );
+  });
+
+  it('unknown repo → NotFoundError', async () => {
+    const { service } = makeService({});
+    await expect(service.getByNumber(WORKSPACE, 'other-repo', 482)).rejects.toThrow(NotFoundError);
+  });
+
+  it('another workspace cannot read this one\'s PR', async () => {
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 482 }));
+    const { service } = makeService({ pulls });
+    await expect(service.getByNumber('other-ws', REPO.id, 482)).rejects.toThrow(NotFoundError);
   });
 });
 

@@ -14,7 +14,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const MODULES = ["client", "server", "reviewer-core", "e2e"];
+const MODULES = ["client", "server", "reviewer-core", "e2e", "mcp"];
 
 /**
  * Repo root for a path: a git worktree under <ROOT>/.claude/worktrees/<id>/ (where Agent
@@ -208,6 +208,7 @@ export const PATH_PROFILES = {
       "client/src/test/**",
       "server/test/**",
       "reviewer-core/test/**",
+      "mcp/test/**",
       "e2e/specs/*.flow.json",
     ],
     exclude: [],
