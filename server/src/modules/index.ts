@@ -11,6 +11,7 @@ import reviews from './reviews/routes.js';
 import repoIntel from './repo-intel/routes.js';
 import intent from './intent/routes.js';
 import smartDiff from './smart-diff/routes.js';
+import blast from './blast/routes.js';
 
 /**
  * Module registry. Each feature module is a Fastify plugin in
@@ -22,7 +23,7 @@ import smartDiff from './smart-diff/routes.js';
  * bundler, and vitest — native dynamic import() of .ts files is not portable.)
  *
  * This is the starter set. Each later milestone adds its own module here
- * (skills, blast, brief/context/onboarding, eval/ci/hooks,
+ * (skills, brief/context/onboarding, eval/ci/hooks,
  * memory, plugins, …) without touching any other module or the shared schema.
  */
 export const modules: Record<string, FastifyPluginAsync> = {
@@ -38,4 +39,5 @@ export const modules: Record<string, FastifyPluginAsync> = {
   repoIntel,
   intent,
   smartDiff,
+  blast,
 };

@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import {
   ApiAgent,
+  ApiBlastRadius,
   ApiConventionsView,
   ApiErrorBody,
   ApiPull,
@@ -62,6 +63,10 @@ export class ApiClient {
 
   reviewForRun(runId: string): Promise<z.infer<typeof ApiReview>> {
     return this.get(`/runs/${encodeURIComponent(runId)}/review`, ApiReview);
+  }
+
+  blastForPull(prId: string): Promise<z.infer<typeof ApiBlastRadius>> {
+    return this.get(`/pulls/${encodeURIComponent(prId)}/blast`, ApiBlastRadius);
   }
 
   startReview(prId: string, agentId: string): Promise<z.infer<typeof ApiReviewRunResponse>> {

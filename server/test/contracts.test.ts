@@ -4,6 +4,8 @@ import {
   Finding,
   Intent,
   BlastRadius,
+  BlastRadiusResponse,
+  PrHistoryResponse,
   Risks,
   PrHistory,
   SmartDiff,
@@ -110,6 +112,33 @@ describe('AI contracts parse fixtures', () => {
           },
         ],
       }),
+    ).not.toThrow();
+  });
+
+  it('BlastRadiusResponse / PrHistoryResponse', () => {
+    const blast = {
+      changed_symbols: [{ name: 'rateLimit', file: 'a.ts', kind: 'function' }],
+      downstream: [
+        {
+          symbol: 'rateLimit',
+          callers: [{ name: 'publicRouter', file: 'b.ts', line: 23 }],
+          endpoints_affected: ['GET /x'],
+          crons_affected: [],
+          rank: 0.4,
+          truncated: false,
+        },
+      ],
+      summary: 's',
+      degraded: true,
+      reason: 'index_partial',
+      indexed_sha: null,
+      limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
+    };
+    expect(() => BlastRadiusResponse.parse(blast)).not.toThrow();
+    expect(() => BlastRadiusResponse.parse({ ...blast, reason: 'bogus' })).toThrow();
+    expect(() => PrHistoryResponse.parse({ history: [], unavailable_reason: null })).not.toThrow();
+    expect(() =>
+      PrHistoryResponse.parse({ history: [], unavailable_reason: 'github_error' }),
     ).not.toThrow();
   });
 

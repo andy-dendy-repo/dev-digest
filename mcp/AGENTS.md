@@ -52,7 +52,6 @@ TypeScript 5.7 · **Zod 4** (`zod/v4`) · `@modelcontextprotocol/server` 2.x (sp
   the conventions extractor stays unexposed.
 - Do not remove `destructiveHint: false` from a tool: the protocol defaults it to `true` once
   `readOnlyHint` is false, and a host would then confirm every call.
-- Do not implement `get_blast_radius` unless that is the task — it is the M4 exercise.
 
 ## Read when…
 - **Read [README.md](README.md) when** you need to register the server, its env vars, or the tool list.

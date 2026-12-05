@@ -8,6 +8,8 @@ import React from "react";
 export interface PrContextValue {
   /** The PR row's uuid (every PR API is keyed by it). */
   prId: string;
+  /** The repo row's uuid (repo-intel / resync APIs are keyed by it). */
+  repoId: string;
   /** "owner/repo"; null until the repo is loaded (no GitHub deep links yet). */
   repoFullName: string | null;
   /** Head commit, used to deep-link a finding's file:line to GitHub. */

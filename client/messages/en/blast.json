@@ -1,18 +1,60 @@
 {
+  "title": "Blast radius",
+  "summaryAria": "Blast radius summary",
   "stat": {
-    "symbols": "symbols",
-    "callers": "callers",
-    "endpoints": "endpoints",
-    "crons": "cron/jobs"
+    "symbols": "{count, plural, one {# symbol} other {# symbols}}",
+    "callers": "{count, plural, one {# caller} other {# callers}}",
+    "endpoints": "{count, plural, one {# endpoint} other {# endpoints}}",
+    "crons": "{count, plural, one {# cron} other {# crons}}"
   },
   "view": {
-    "tree": "tree",
-    "graph": "graph"
+    "label": "Blast radius view",
+    "tree": "Tree",
+    "graph": "Graph"
   },
-  "callerCount": "{count} callers",
-  "noDownstream": "{count} changed symbol(s), no downstream callers found.",
+  "callerCount": "{count, plural, one {# caller} other {# callers}}",
+  "callersTruncated": "Top {max} callers shown",
+  "noCallers": "{count, plural, one {# changed symbol without callers} other {# changed symbols without callers}}",
+  "noDownstream": "{count, plural, one {# changed symbol} other {# changed symbols}}, no downstream callers found.",
+  "endpoints": "Endpoints",
+  "crons": "Crons",
+  "loadFailed": "Couldn't load the blast radius",
+  "retry": "Retry",
+  "degraded": {
+    "badge": "Incomplete",
+    "resync": "Resync index",
+    "resyncStarted": "Resync started. Refresh in a moment.",
+    "refresh": "Refresh",
+    "reason": {
+      "flag_off": "Repo index is turned off, showing a text-search estimate.",
+      "index_failed": "The repo index failed, showing a text-search estimate.",
+      "index_partial": "The repo index is partial, some callers may be missing.",
+      "repo_too_large": "The repo is too large to index fully, some callers may be missing.",
+      "no_data": "The repo has no index yet, showing a text-search estimate."
+    }
+  },
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "more": "+{count} more",
+    "legend": {
+      "symbol": "changed symbol",
+      "caller": "callers",
+      "endpoint": "endpoints affected",
+      "cron": "crons affected",
+      "viaCallers": "reached through this symbol's callers"
+    }
+  },
+  "history": {
+    "title": "Prior PRs touching these files",
+    "empty": "No earlier merged PRs touched these files.",
+    "loadFailed": "Couldn't load prior PRs.",
+    "unavailable": {
+      "github_unavailable": "GitHub isn't connected, so prior PRs can't be listed.",
+      "github_error": "GitHub didn't answer, so prior PRs can't be listed.",
+      "other": "Prior PRs are unavailable right now."
+    },
+    "filesOverlap": "{count, plural, one {# shared file} other {# shared files}}",
+    "merged": "merged {date}"
   }
 }

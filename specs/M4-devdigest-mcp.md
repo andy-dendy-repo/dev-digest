@@ -1,5 +1,5 @@
 # M4 — `devdigest-mcp`
-**Status:** implemented (`mcp/`), except `get_blast_radius`, which ships as the exercise
+**Status:** implemented (`mcp/`); `get_blast_radius` implemented in [M4-blast-radius](M4-blast-radius.md)
 **Affected modules:** new `mcp/` · server · docs · CI
 
 ## Goal
@@ -11,8 +11,8 @@ Today those live only in the web UI on :3000. An agent in the editor re-derives 
 the code instead of reading the conventions M2 extracted, and never sees findings the user has
 already paid for.
 
-`get_blast_radius` ships as a registered stub with its final schema. Implementing it is the
-exercise.
+`get_blast_radius` shipped as a registered stub with its final schema; it is now implemented by
+[M4-blast-radius](M4-blast-radius.md) over `GET /pulls/:id/blast`.
 
 The server is also a worked example of MCP tool design — workflow-shaped tools, concise output,
 actionable errors — so its contracts are part of the spec, not an implementation detail.
@@ -67,7 +67,7 @@ actionable errors — so its contracts are part of the spec, not an implementati
 - Any write tool other than `run_agent_on_pr`. In particular `POST /repos/:id/conventions/extract`
   is **not** exposed: it is billed and rate-limited to 5/min.
 - Agent CRUD, prompt editing, finding accept/dismiss.
-- Implementing `get_blast_radius` and its server route (contract defined below; the exercise).
+- Implementing `get_blast_radius` and its server route — done later in [M4-blast-radius](M4-blast-radius.md).
 - A `mcp/` copy of `@devdigest/shared`.
 - e2e coverage: `e2e/run.ts` passes every step to the `agent-browser` binary, so non-browser flows
   are not expressible.
@@ -101,13 +101,10 @@ carries a differently-named parameter, and `/repos/:id/pulls` exists.
 ### Not added
 `owner/name` → repo uuid. `GET /repos` already returns `full_name`; the MCP matches client-side.
 
-### Future (the exercise)
-`GET /repos/:id/blast-radius?pr=<number>` over `RepoIntelService.getBlastRadius(repoId, files)`,
-which exists and has zero consumers. Its `BlastResult` is a plain TS interface; the Zod
-`BlastRadius` in `contracts/brief.ts` is a different snake_case shape nothing produces — so this
-route **does** need a new `@devdigest/shared` contract, synced to both vendor copies.
-
-Response shape must match `get_blast_radius`'s output schema below.
+### Future (the exercise) — superseded
+Implemented by [M4-blast-radius](M4-blast-radius.md) as `GET /pulls/:id/blast` →
+`BlastRadiusResponse` (new contract in `contracts/review-api.ts`, extending `BlastRadius`), instead
+of the `GET /repos/:id/blast-radius?pr=` sketched here.
 
 ## Tool contracts
 
@@ -262,26 +259,25 @@ meaning "accepted" as soon as the caller passes `all`.
 Empty result → "No conventions extracted yet for `<repo>` — extract them in the DevDigest UI
 (Repo → Conventions)."
 
-### 5. `get_blast_radius` — stub
-**title:** Impact map for a pull request (not implemented)
-**annotations:** `readOnlyHint: true, idempotentHint: true, openWorldHint: false`
+### 5. `get_blast_radius`
+**title:** Impact map for a pull request
+**annotations:** `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false`
 
-> NOT IMPLEMENTED — every call returns an error. Reserved for the impact map of a pull request:
-> which symbols it changes, which callers and HTTP endpoints those reach, and how far the change
-> ripples. Do not call it; for review results use `get_findings`.
+> Show what else in the repository a pull request can break: the symbols declared in its changed
+> files, the callers of each symbol as file:line, and the HTTP endpoints and cron jobs those callers
+> sit behind. Call it before reviewing or changing a pull request, or when asked what a change
+> affects. Reads the prebuilt code index — no model call, nothing billed. `degraded: true` means the
+> index is incomplete and the map may miss callers; `reason` says why.
 
 **Input:** `{ repo: "owner/name", pr: int > 0 }`
 
-**Output:** `{ repo, pr, changed_symbols: [{ location, name, kind }], callers: [{ location, symbol,
-via }], impacted_endpoints: string[], degraded, reason }` — mirroring `BlastResult`.
+**Output:** `{ repo, pr, ...BlastRadiusResponse }` — the body of `GET /pulls/:id/blast` unchanged
+(see [M4-blast-radius](M4-blast-radius.md#contracts)); the text is a compact rendering (totals,
+`file:line (enclosing symbol)` per caller, endpoints, crons, degraded reason) behind the untrusted
+notice.
 
-**Handler:** `isError` with
-`"get_blast_radius is not implemented yet — this is the DevDigest M4 exercise. Implement
-mcp/src/tools/get-blast-radius.ts against GET /repos/:id/blast-radius. For review results use
-get_findings instead."`
-
-Schemas are final so the exercise is the handler and the route, not contract design. NOT
-IMPLEMENTED leads the description so the agent reads it in `tools/list` and usually spends no call.
+**Handler:** `resolver.pull(repo, pr)` → `GET /pulls/:id/blast`. Unknown repo / PR → the shared
+resolver errors.
 
 ## Acceptance criteria
 
@@ -294,7 +290,7 @@ IMPLEMENTED leads the description so the agent reads it in `tools/list` and usua
    one call.
 5. With `wait_seconds=10` the same call returns `isError` containing the `run_id` and the string
    `get_findings`; passing that `run_id` to `get_findings` returns the same findings.
-6. `get_blast_radius` returns `isError`, and its schema is present in `tools/list`.
+6. ~~`get_blast_radius` returns `isError`~~ — superseded by [M4-blast-radius](M4-blast-radius.md): it returns the PR's blast map; its schema is present in `tools/list`.
 7. With the API stopped, every tool fails with a message naming `./scripts/dev.sh`.
 
 **P2**

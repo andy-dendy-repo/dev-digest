@@ -9,6 +9,8 @@ import { useTestConnection, settingsKeys } from "./settings";
 import { agentKeys, providerModelKeys } from "./agents";
 import { intentKeys } from "./intent";
 import { smartDiffKeys } from "./smart-diff";
+import { blastKeys } from "./blast";
+import { repoIntelKeys } from "./repo-intel";
 import { skillKeys, useUpdateSkill } from "./skills";
 
 vi.mock("@/lib/api", () => ({
@@ -125,5 +127,32 @@ describe("mutations invalidate through the key factories", () => {
     expect(isInvalidated(smartDiffKeys.byPr("pr-1"))).toBe(false);
     qc.invalidateQueries({ queryKey: smartDiffKeys.all });
     expect(isInvalidated(smartDiffKeys.byPr("pr-1"))).toBe(true);
+  });
+
+  it("blast is its own root: other domains leave radius and history alone; blastKeys.all hits both", () => {
+    const { qc, isInvalidated } = setup([
+      blastKeys.radius("pr-1"),
+      blastKeys.history("pr-1"),
+      pullKeys.detail("pr-1"),
+      runKeys.history("pr-1"),
+      reviewKeys.byPr("pr-1"),
+      repoIntelKeys.state("repo-1"),
+    ]);
+
+    qc.invalidateQueries({ queryKey: pullKeys.all });
+    qc.invalidateQueries({ queryKey: runKeys.all });
+    qc.invalidateQueries({ queryKey: reviewKeys.all });
+    qc.invalidateQueries({ queryKey: repoIntelKeys.all });
+
+    expect(isInvalidated(repoIntelKeys.state("repo-1"))).toBe(true);
+    expect(isInvalidated(blastKeys.radius("pr-1"))).toBe(false);
+    expect(isInvalidated(blastKeys.history("pr-1"))).toBe(false);
+
+    qc.invalidateQueries({ queryKey: blastKeys.radius("pr-1") });
+    expect(isInvalidated(blastKeys.radius("pr-1"))).toBe(true);
+    expect(isInvalidated(blastKeys.history("pr-1"))).toBe(false);
+
+    qc.invalidateQueries({ queryKey: blastKeys.all });
+    expect(isInvalidated(blastKeys.history("pr-1"))).toBe(true);
   });
 });

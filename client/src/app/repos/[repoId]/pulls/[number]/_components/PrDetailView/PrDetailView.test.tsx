@@ -40,6 +40,13 @@ vi.mock("@/lib/hooks/intent", () => ({
   usePrIntent: () => ({ data: undefined }),
   useRederiveIntent: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/hooks/blast", () => ({
+  usePrBlast: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
+  usePrHistory: () => ({ data: undefined, isLoading: false }),
+}));
+vi.mock("@/lib/hooks/repo-intel", () => ({
+  useResyncRepoIntel: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/lib/hooks/agents", () => ({ useAgents: () => ({ data: [] }) }));
 vi.mock("@/lib/hooks/trace", () => ({ useRunTrace: () => ({ data: undefined, isLoading: false }) }));
 vi.mock("@/lib/hooks/reviews", () => ({
@@ -96,6 +103,13 @@ describe("PrDetailView", () => {
     expect(screen.getByText("#482")).toBeInTheDocument();
     expect(screen.getByText("Add rate limiting")).toBeInTheDocument();
     expect(screen.getByText("Adds a limiter to the public API.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Blast radius" })).toBeInTheDocument();
+  });
+
+  it("does not show the blast radius on the Agent runs tab", () => {
+    h.search = new URLSearchParams("tab=findings");
+    renderWithProviders(<PRDetailPage />);
+    expect(screen.queryByRole("region", { name: "Blast radius" })).not.toBeInTheDocument();
   });
 
   it("keeps the selected tab in the URL", async () => {

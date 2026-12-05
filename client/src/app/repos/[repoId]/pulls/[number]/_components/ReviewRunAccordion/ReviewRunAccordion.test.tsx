@@ -27,7 +27,7 @@ const REVIEW = review({
 
 function renderAccordion(props: Partial<React.ComponentProps<typeof ReviewRunAccordion>> = {}) {
   return renderWithProviders(
-    <PrProvider value={{ prId: "pr-1", repoFullName: null, headSha: null }}>
+    <PrProvider value={{ prId: "pr-1", repoId: "repo-1", repoFullName: null, headSha: null }}>
       <ReviewRunAccordion review={REVIEW} {...props} />
     </PrProvider>,
   );

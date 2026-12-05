@@ -3,6 +3,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel } from "@devdigest/ui";
+import { BlastRadiusCard } from "../BlastRadiusCard";
 import { IntentCard } from "../IntentCard";
 import { s } from "./styles";
 
@@ -15,6 +16,7 @@ export function OverviewTab({ prBody }: OverviewTabProps) {
   return (
     <>
       <IntentCard prBody={prBody} />
+      <BlastRadiusCard />
       {prBody && (
         <section>
           <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>

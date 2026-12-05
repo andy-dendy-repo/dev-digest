@@ -22,7 +22,7 @@ import { IntentCard } from "./IntentCard";
 function renderCard(response: PrIntentResponse | undefined, prBody: string | null = "Adds overrides.") {
   h.response = response;
   return renderWithProviders(
-    <PrProvider value={{ prId: "pr-1", repoFullName: "acme/api", headSha: "abc123" }}>
+    <PrProvider value={{ prId: "pr-1", repoId: "repo-1", repoFullName: "acme/api", headSha: "abc123" }}>
       <IntentCard prBody={prBody} />
     </PrProvider>,
   );
@@ -56,7 +56,7 @@ describe("IntentCard", () => {
 
     h.response = { status: "stale", intent: record };
     rerender(
-      <PrProvider value={{ prId: "pr-1", repoFullName: "acme/api", headSha: "def456" }}>
+      <PrProvider value={{ prId: "pr-1", repoId: "repo-1", repoFullName: "acme/api", headSha: "def456" }}>
         <IntentCard prBody="Adds overrides." />
       </PrProvider>,
     );
