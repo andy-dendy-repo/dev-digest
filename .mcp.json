@@ -6,6 +6,13 @@
       "env": {
         "DEVDIGEST_API_URL": "http://127.0.0.1:3001"
       }
+    },
+    "github": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "set -a; [ -f .env ] && . ./.env; set +a; exec docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN ghcr.io/github/github-mcp-server"
+      ]
     }
   }
 }
