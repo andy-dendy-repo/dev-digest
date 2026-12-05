@@ -1,4 +1,4 @@
-import type { ApiFinding } from './contracts.js';
+import type { ApiBlastRadius, ApiFinding } from './contracts.js';
 
 /**
  * Projection and truncation at the tool boundary.
@@ -114,4 +114,42 @@ export function withUntrustedNotice(body: string): string {
 export function capText(text: string, maxChars: number, nextStep: string): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}\n\n[Output truncated at ${maxChars} characters. ${nextStep}]`;
+}
+
+/** What each degraded reason means for the reader, and what fixes it. */
+const DEGRADED_HINT: Record<string, string> = {
+  flag_off: 'repo intelligence is switched off on the server (REPO_INTEL_ENABLED=false)',
+  index_failed: 'the last index build failed; resync the repository in the DevDigest UI',
+  index_partial: 'the index is partial (time budget hit); some callers may be missing',
+  repo_too_large: 'the repository exceeds the indexer limits; callers may be missing',
+  no_data: 'there is no usable index for this repository; resync it in the DevDigest UI',
+};
+
+/**
+ * The text half of `get_blast_radius`: one line of totals, then one block per
+ * changed symbol with its callers as `file:line (enclosing symbol)` and the
+ * endpoints and crons behind them. The structured content carries the same
+ * data, field for field, as the UI's Blast radius block.
+ */
+export function renderBlastRadius(repo: string, pr: number, b: ApiBlastRadius): string {
+  const lines: string[] = [`Blast radius of ${repo}#${pr}: ${b.summary}`];
+  if (b.degraded) {
+    const reason = b.reason ?? 'no_data';
+    const hint = Object.hasOwn(DEGRADED_HINT, reason) ? DEGRADED_HINT[reason] : 'the index is incomplete';
+    lines.push(`INCOMPLETE (${reason}): ${hint}.`);
+  }
+  if (b.downstream.length === 0) {
+    lines.push(`${b.changed_symbols.length} changed symbol(s), no downstream callers found.`);
+    return lines.join('\n');
+  }
+  for (const d of b.downstream) {
+    const more = d.truncated ? ` (top ${b.limits.max_callers_per_symbol} shown)` : '';
+    lines.push('', `${d.symbol} — ${d.callers.length} caller(s)${more}`);
+    for (const c of d.callers) lines.push(`  ${c.file}:${c.line} (${c.name})`);
+    if (d.endpoints_affected.length) lines.push(`  endpoints: ${d.endpoints_affected.join(', ')}`);
+    if (d.crons_affected.length) lines.push(`  crons: ${d.crons_affected.join(', ')}`);
+  }
+  const quiet = b.changed_symbols.length - b.downstream.length;
+  if (quiet > 0) lines.push('', `${quiet} other changed symbol(s) have no callers.`);
+  return lines.join('\n');
 }

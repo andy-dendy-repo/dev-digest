@@ -123,3 +123,32 @@ export const conventionsView = {
     },
   ],
 };
+
+/** `GET /pulls/:id/blast` body: one symbol with callers, one without. */
+export function blastRadius(over: Partial<Record<string, unknown>> = {}): Record<string, unknown> {
+  return {
+    changed_symbols: [
+      { name: 'rateLimit', file: 'src/middleware/ratelimit.ts', kind: 'function' },
+      { name: 'bucketKey', file: 'src/middleware/ratelimit.ts', kind: 'function' },
+    ],
+    downstream: [
+      {
+        symbol: 'rateLimit',
+        callers: [
+          { name: 'publicRouter', file: 'src/api/public/index.ts', line: 23 },
+          { name: 'webhookHandler', file: 'src/api/public/webhooks.ts', line: 45 },
+        ],
+        endpoints_affected: ['GET /api/public/items', 'POST /api/public/webhooks'],
+        crons_affected: ['job:reset-rate-buckets'],
+        rank: 0.42,
+        truncated: false,
+      },
+    ],
+    summary: '2 changed symbols · 2 callers · 2 endpoints · 1 cron',
+    degraded: false,
+    reason: null,
+    indexed_sha: 'abc1234',
+    limits: { max_callers_per_symbol: 20, bfs_depth: 2 },
+    ...over,
+  };
+}

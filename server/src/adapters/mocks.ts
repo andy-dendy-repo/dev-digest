@@ -20,6 +20,8 @@ import type {
   IssueMeta,
   LinkedRef,
   GistContent,
+  MergedPullSummary,
+  ListMergedPullsOptions,
   DocFetcher,
   DocFetchResult,
   GitClient,
@@ -140,6 +142,8 @@ export interface MockGitHubOptions {
   contents?: Record<string, string>;
   /** Gists by id, returned by getGist (missing → ExternalServiceError). */
   gists?: Record<string, GistContent>;
+  /** Merged PRs returned by listMergedPullsTouching (filtered like the real adapter). */
+  mergedPulls?: MergedPullSummary[];
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -147,6 +151,7 @@ export class MockGitHubClient implements GitHubClient {
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  public historyCalls: { paths: string[]; opts: ListMergedPullsOptions | undefined }[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
 
@@ -267,6 +272,19 @@ export class MockGitHubClient implements GitHubClient {
 
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+
+  async listMergedPullsTouching(
+    _repo: RepoRef,
+    paths: string[],
+    opts?: ListMergedPullsOptions,
+  ): Promise<MergedPullSummary[]> {
+    this.historyCalls.push({ paths, opts });
+    return (this.opts.mergedPulls ?? [])
+      .filter((p) => p.number !== opts?.excludeNumber)
+      .filter((p) => !opts?.before || Date.parse(p.mergedAt) < Date.parse(opts.before))
+      .sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
+      .slice(0, opts?.limit ?? 5);
   }
 }
 

@@ -12,7 +12,7 @@ vi.mock("@/lib/hooks/reviews", () => ({
 import { FindingsPanel } from "./FindingsPanel";
 import { PrProvider } from "../pr-context";
 
-const PR = { prId: "pr1", repoFullName: null, headSha: null };
+const PR = { prId: "pr1", repoId: "repo-1", repoFullName: null, headSha: null };
 
 afterEach(() => {
   cleanup();

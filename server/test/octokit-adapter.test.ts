@@ -188,3 +188,98 @@ describe('OctokitGitHubClient.getContent (repos.getContent, raw)', () => {
     expect(err).toBeInstanceOf(ExternalServiceError);
   });
 });
+
+describe('OctokitGitHubClient.listMergedPullsTouching', () => {
+  const prJson = (number: number, mergedAt: string | null, login = 'dev') => ({
+    number,
+    title: `PR ${number}`,
+    state: mergedAt ? 'closed' : 'open',
+    merged_at: mergedAt,
+    user: { login },
+  });
+
+  /** commitsByPath: path → shas; pullsBySha: sha → PR json[]. */
+  function history(commitsByPath: Record<string, string[]>, pullsBySha: Record<string, unknown[]>) {
+    return stubFetch((seen) => {
+      const u = new URL(seen.url);
+      const pulls = /\/commits\/([^/]+)\/pulls$/.exec(u.pathname);
+      if (pulls) return json(pullsBySha[pulls[1]!] ?? []);
+      if (u.pathname.endsWith('/commits')) {
+        const path = u.searchParams.get('path') ?? '';
+        return json((commitsByPath[path] ?? []).map((sha) => ({ sha })));
+      }
+      return json({ message: 'unexpected' }, 500);
+    });
+  }
+
+  const commitReqs = (calls: Seen[]) => calls.filter((c) => /\/commits\?/.test(c.url));
+  const pullReqs = (calls: Seen[]) => calls.filter((c) => /\/commits\/[^/]+\/pulls/.test(c.url));
+
+  it('looks at only the first 5 paths', async () => {
+    const { fn, calls } = history({}, {});
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+    const paths = Array.from({ length: 7 }, (_, i) => `src/f${i}.ts`);
+
+    await expect(client.listMergedPullsTouching(REPO, paths)).resolves.toEqual([]);
+
+    const reqs = commitReqs(calls);
+    expect(reqs).toHaveLength(5);
+    expect(reqs.every((c) => c.url.includes('per_page=10'))).toBe(true);
+    expect(reqs.some((c) => c.url.includes('f5.ts'))).toBe(false);
+  });
+
+  it('inspects at most 15 unique commit shas', async () => {
+    const shas = Array.from({ length: 20 }, (_, i) => `sha${i}`);
+    const { fn, calls } = history({ 'a.ts': shas.slice(0, 10), 'b.ts': [...shas.slice(5, 10), ...shas.slice(10, 20)] }, {});
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    await client.listMergedPullsTouching(REPO, ['a.ts', 'b.ts']);
+
+    expect(pullReqs(calls)).toHaveLength(15);
+  });
+
+  it('drops unmerged PRs and excludeNumber, aggregates overlap per PR, sorts by mergedAt desc and limits', async () => {
+    const { fn } = history(
+      { 'a.ts': ['s1', 's2'], 'b.ts': ['s3', 's4'] },
+      {
+        s1: [prJson(10, '2026-01-01T00:00:00Z')],
+        s2: [prJson(11, null)],
+        s3: [prJson(10, '2026-01-01T00:00:00Z'), prJson(12, '2026-03-01T00:00:00Z', 'zed')],
+        s4: [prJson(13, '2026-02-01T00:00:00Z'), prJson(99, '2026-04-01T00:00:00Z')],
+      },
+    );
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    const all = await client.listMergedPullsTouching(REPO, ['a.ts', 'b.ts'], { excludeNumber: 99 });
+    expect(all.map((p) => p.number)).toEqual([12, 13, 10]);
+    expect(all[2]!.filesOverlap.sort()).toEqual(['a.ts', 'b.ts']);
+    expect(all[0]).toMatchObject({ title: 'PR 12', author: 'zed', mergedAt: '2026-03-01T00:00:00Z' });
+
+    const limited = await client.listMergedPullsTouching(REPO, ['a.ts', 'b.ts'], { excludeNumber: 99, limit: 2 });
+    expect(limited.map((p) => p.number)).toEqual([12, 13]);
+  });
+
+  it('with `before`, asks for commits until then and drops PRs merged at or after it', async () => {
+    const { fn, calls } = history(
+      { 'a.ts': ['s1', 's2'] },
+      { s1: [prJson(20, '2026-01-01T00:00:00Z')], s2: [prJson(21, '2026-05-01T00:00:00Z')] },
+    );
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    const out = await client.listMergedPullsTouching(REPO, ['a.ts'], { before: '2026-03-01T00:00:00.000Z' });
+
+    expect(commitReqs(calls).every((c) => c.url.includes('until=2026-03-01'))).toBe(true);
+    expect(out.map((p) => p.number)).toEqual([20]);
+  });
+
+  it('rejects with ExternalServiceError when one commit lookup 404s', async () => {
+    const { fn } = stubFetch((seen) =>
+      seen.url.includes('/pulls') ? json({ message: 'Not Found' }, 404) : json([{ sha: 's1' }]),
+    );
+    const client = new OctokitGitHubClient('tok', { fetch: fn });
+
+    const err = await client.listMergedPullsTouching(REPO, ['a.ts']).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ExternalServiceError);
+  });
+});

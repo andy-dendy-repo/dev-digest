@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ApiAgent,
+  ApiBlastRadius,
   ApiConventionsView,
   ApiPull,
   ApiRepo,
@@ -88,6 +89,10 @@ d('the live API still matches this package\'s schemas', () => {
 
   it('GET /repos/:id/conventions matches ApiConventionsView', async () => {
     check(ApiConventionsView, await json(`/repos/${repoId}/conventions`), 'GET /repos/:id/conventions');
+  });
+
+  it('GET /pulls/:id/blast matches ApiBlastRadius', async () => {
+    check(ApiBlastRadius, await json(`/pulls/${prId}/blast`), 'GET /pulls/:id/blast');
   });
 
   it('GET /pulls/:id/runs matches ApiRunSummary', async () => {

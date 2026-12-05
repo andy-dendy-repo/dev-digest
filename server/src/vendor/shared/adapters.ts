@@ -150,6 +150,30 @@ export interface GistContent {
   files: GistFile[];
 }
 
+/** A merged PR that touched some of the queried paths (the "Prior PRs" read model). */
+export interface MergedPullSummary {
+  number: number;
+  title: string;
+  author: string;
+  /** ISO timestamp. */
+  mergedAt: string;
+  /** The queried paths this PR touched. */
+  filesOverlap: string[];
+}
+
+export interface ListMergedPullsOptions {
+  /** A PR number to leave out (the PR being viewed). */
+  excludeNumber?: number;
+  /** Max results; defaults to 5. */
+  limit?: number;
+  /**
+   * ISO time: only history before it counts (the viewed PR's opened_at). Without
+   * it, a merged PR's own commits fill the newest slots of every file's history
+   * and are then excluded, leaving nothing.
+   */
+  before?: string;
+}
+
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
@@ -180,6 +204,15 @@ export interface GitHubClient {
   getGist(id: string): Promise<GistContent>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  /**
+   * Merged PRs that touched any of `paths` (most recent first), found through the
+   * commit history of the first few paths. Rejects if any GitHub call fails.
+   */
+  listMergedPullsTouching(
+    repo: RepoRef,
+    paths: string[],
+    opts?: ListMergedPullsOptions,
+  ): Promise<MergedPullSummary[]>;
 }
 
 // ---------- DocFetcher (SSRF-safe web documents) ----------

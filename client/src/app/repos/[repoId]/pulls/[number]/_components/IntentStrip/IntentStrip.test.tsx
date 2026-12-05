@@ -18,7 +18,7 @@ import { IntentStrip } from "./IntentStrip";
 describe("IntentStrip", () => {
   it("Details link switches to the overview tab and keeps the other search params", () => {
     renderWithProviders(
-      <PrProvider value={{ prId: "pr-1", repoFullName: "acme/api", headSha: "abc123" }}>
+      <PrProvider value={{ prId: "pr-1", repoId: "repo-1", repoFullName: "acme/api", headSha: "abc123" }}>
         <IntentStrip />
       </PrProvider>,
     );

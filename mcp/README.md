@@ -2,7 +2,7 @@
 
 A local [MCP](https://modelcontextprotocol.io) server that gives a coding agent five DevDigest
 tools: list the reviewer agents, review a pull request, read findings, read a repository's
-conventions, and — not yet — map a change's blast radius.
+conventions, and map a pull request's blast radius.
 
 It is an **HTTP client of the DevDigest API** on `:3001`. It imports no server source, opens no
 database connection, and contains no review logic; everything it can do, the API can already do.
@@ -54,7 +54,7 @@ breaks the connection.
 | `run_agent_on_pr` | Starts a review, **waits for it**, returns verdict and findings. | **yes** |
 | `get_findings` | Verdict and findings of a run that already happened. | no |
 | `get_conventions` | The house rules DevDigest extracted from a repository. | no |
-| `get_blast_radius` | **Not implemented** — the M4 exercise. Returns an error that says where to write it. | no |
+| `get_blast_radius` | What a pull request can break: changed symbols, their callers (`file:line`), endpoints and crons. Same data as the Overview tab's Blast radius block (`GET /pulls/:id/blast`). | no |
 
 Identify things the way a human does: `repo: "acme/payments-api"`, `pr: 482`,
 `agent: "Security Reviewer"`. No uuids on the way in.

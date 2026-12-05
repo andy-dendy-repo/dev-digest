@@ -106,7 +106,7 @@ export class BlastRadiusQuery {
 
     return {
       changedSymbols,
-      callers: callerRows,
+      callers: capPerSymbol(callerRows, MAX_CALLERS_PER_SYMBOL),
       impactedEndpoints: [...endpoints],
       degraded: true,
       reason: 'no_data',
@@ -180,7 +180,10 @@ export class BlastRadiusQuery {
         rank: c.rank,
       });
     }
-    callers.sort((a, b) => b.rank - a.rank);
+    callers.sort(
+      (a, b) =>
+        b.rank - a.rank || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line,
+    );
 
     // Precomputed facts per caller file (endpoints + crons), so consumers can
     // attribute them to the changed symbol whose callers live in that file.
@@ -194,12 +197,26 @@ export class BlastRadiusQuery {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: capPerSymbol(callers, MAX_CALLERS_PER_SYMBOL),
       impactedEndpoints: [...endpoints],
       factsByFile,
       degraded: false,
     };
   }
+}
+
+/**
+ * Keep the first `max` callers of each `viaSymbol`, preserving input order, so
+ * one hot symbol cannot push every other symbol's callers out of the result.
+ */
+function capPerSymbol(callers: BlastCallerRow[], max: number): BlastCallerRow[] {
+  const counts = new Map<string, number>();
+  return callers.filter((c) => {
+    const n = counts.get(c.viaSymbol) ?? 0;
+    if (n >= max) return false;
+    counts.set(c.viaSymbol, n + 1);
+    return true;
+  });
 }
 
 /** Enclosing top-level (bare-name) symbol for a line, from persistent rows. */
