@@ -20,6 +20,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR review of all local changes: routes each changed file to the skills above, runs layer check + typecheck; a critical finding blocks `gh pr create` via a hook |
 | [engineering-insights](engineering-insights/SKILL.md) | Workflow | Capture / wrap-up / review non-obvious lessons into each module's INSIGHTS.md (append-only) |
+| [sdd](sdd/SKILL.md) | Workflow | `/sdd` — the whole Spec Driven Development pipeline from one command: spec → plan (human gates) → per slice implement → architecture-review fix rounds → plan verification → docs → PR on request |
 | [workflow-retro](workflow-retro/SKILL.md) | Workflow | Manual retro of a pipeline run: tokens, cache reads, tool calls, duration, parallelism per agent (`--deep` reads nested subagent transcripts); actions + a row in `docs/retros/ledger.md` |
 
 ## What Are Skills?
