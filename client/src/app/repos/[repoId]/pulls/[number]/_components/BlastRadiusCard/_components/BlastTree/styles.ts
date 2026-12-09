@@ -1,0 +1,32 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  list: { listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 } satisfies CSSProperties,
+  rowButton: {
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "9px 12px",
+    border: "none",
+    borderRadius: 6,
+    background: "var(--bg-hover)",
+    color: "var(--text-primary)",
+    cursor: "pointer",
+    textAlign: "left",
+    fontSize: 13.5,
+  } satisfies CSSProperties,
+  chevron: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
+  symbolIcon: { color: "var(--accent-text)", flexShrink: 0 } satisfies CSSProperties,
+  symbolName: { fontSize: 13.5, fontWeight: 600 } satisfies CSSProperties,
+  declaredIn: { fontSize: 12, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } satisfies CSSProperties,
+  count: { marginLeft: "auto", fontSize: 12.5, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
+  truncated: { fontSize: 12, color: "var(--warn)", whiteSpace: "nowrap" } satisfies CSSProperties,
+  body: { padding: "8px 12px 4px 34px", display: "grid", gap: 6 } satisfies CSSProperties,
+  caller: { display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 } satisfies CSSProperties,
+  callerGlyph: { color: "var(--text-muted)", flexShrink: 0, alignSelf: "center" } satisfies CSSProperties,
+  callerName: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  callerPlain: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  chipRow: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 } satisfies CSSProperties,
+  noCallers: { fontSize: 13, color: "var(--text-muted)", margin: "10px 0 0" } satisfies CSSProperties,
+} as const;

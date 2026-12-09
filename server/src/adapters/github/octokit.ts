@@ -14,6 +14,8 @@ import type {
   IssueMeta,
   LinkedRef,
   GistContent,
+  MergedPullSummary,
+  ListMergedPullsOptions,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { translateGitHubError } from './errors.js';
@@ -22,6 +24,11 @@ import { closingIssueNumbers } from '../../modules/intent/domain.js';
 
 const TIMEOUT = 30_000;
 const CONTENT_MAX_BYTES = 1024 * 1024;
+/** Prior-PR lookup bounds (GitHub-API-shaped: ~20 requests at most per call). */
+const HISTORY_MAX_PATHS = 5;
+const HISTORY_COMMITS_PER_PATH = 10;
+const HISTORY_MAX_SHAS = 15;
+const HISTORY_DEFAULT_LIMIT = 5;
 
 function mapStatus(state: string, merged: boolean | undefined): PrStatus {
   if (merged) return 'merged';
@@ -456,6 +463,80 @@ export class OctokitGitHubClient implements GitHubClient {
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),
     );
     return res.data.login;
+  }
+
+  async listMergedPullsTouching(
+    repo: RepoRef,
+    paths: string[],
+    opts: ListMergedPullsOptions = {},
+  ): Promise<MergedPullSummary[]> {
+    const queried = paths.slice(0, HISTORY_MAX_PATHS);
+    const commitLists = await Promise.all(
+      queried.map((path) =>
+        this.call(() =>
+          withTimeout(
+            this.octokit.rest.repos.listCommits({
+              owner: repo.owner,
+              repo: repo.name,
+              path,
+              per_page: HISTORY_COMMITS_PER_PATH,
+              ...(opts.before ? { until: opts.before } : {}),
+            }),
+            TIMEOUT,
+          ),
+        ),
+      ),
+    );
+
+    // sha -> the queried paths whose history contains it (first 15 unique shas).
+    const pathsBySha = new Map<string, string[]>();
+    commitLists.forEach((res, i) => {
+      for (const c of res.data) {
+        const known = pathsBySha.get(c.sha);
+        if (known) known.push(queried[i]!);
+        else if (pathsBySha.size < HISTORY_MAX_SHAS) pathsBySha.set(c.sha, [queried[i]!]);
+      }
+    });
+
+    const shas = [...pathsBySha.keys()];
+    const prLists = await Promise.all(
+      shas.map((sha) =>
+        this.call(() =>
+          withTimeout(
+            this.octokit.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner: repo.owner,
+              repo: repo.name,
+              commit_sha: sha,
+            }),
+            TIMEOUT,
+          ),
+        ),
+      ),
+    );
+
+    const byNumber = new Map<number, MergedPullSummary>();
+    prLists.forEach((res, i) => {
+      for (const pr of res.data) {
+        if (!pr.merged_at || pr.number === opts.excludeNumber) continue;
+        // Compare instants, not strings: GitHub sends `…Z`, callers pass `toISOString()` (`….000Z`).
+        if (opts.before && Date.parse(pr.merged_at) >= Date.parse(opts.before)) continue;
+        const entry = byNumber.get(pr.number) ?? {
+          number: pr.number,
+          title: pr.title,
+          author: pr.user?.login ?? 'unknown',
+          mergedAt: pr.merged_at,
+          filesOverlap: [],
+        };
+        for (const p of pathsBySha.get(shas[i]!) ?? []) {
+          if (!entry.filesOverlap.includes(p)) entry.filesOverlap.push(p);
+        }
+        byNumber.set(pr.number, entry);
+      }
+    });
+
+    return [...byNumber.values()]
+      .sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt) || b.number - a.number)
+      .slice(0, opts.limit ?? HISTORY_DEFAULT_LIMIT);
   }
 }
 

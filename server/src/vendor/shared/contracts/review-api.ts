@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Finding, Verdict } from './findings.js';
-import { SmartDiff } from './brief.js';
+import { BlastRadius, DownstreamImpact, PrHistory, SmartDiff } from './brief.js';
 
 /**
  * A2 — Review-Core API surface contracts. These extend the core
@@ -62,3 +62,45 @@ export type ReviewRunResponse = z.infer<typeof ReviewRunResponse>;
 /** Smart-diff response for a PR (the SmartDiff). */
 export const SmartDiffResponse = SmartDiff;
 export type SmartDiffResponse = z.infer<typeof SmartDiffResponse>;
+
+// ---- M4 Blast radius ----
+
+/** Why the blast map is incomplete (mirrors repo-intel's `DegradedReason`). */
+export const DegradedReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+]);
+export type DegradedReason = z.infer<typeof DegradedReason>;
+
+/** One changed symbol's downstream, plus its importance and whether the caller cap hit. */
+export const BlastDownstream = DownstreamImpact.extend({
+  /** Highest caller file_rank in the group (0 on the fallback path). */
+  rank: z.number(),
+  /** The group hit `limits.max_callers_per_symbol`. */
+  truncated: z.boolean(),
+});
+export type BlastDownstream = z.infer<typeof BlastDownstream>;
+
+/** `GET /pulls/:id/blast` — the PR's blast radius read from the repo-intel index. */
+export const BlastRadiusResponse = BlastRadius.extend({
+  downstream: z.array(BlastDownstream),
+  degraded: z.boolean(),
+  reason: DegradedReason.nullable(),
+  /** Sha the caller line numbers belong to (the index's last indexed sha). */
+  indexed_sha: z.string().nullable(),
+  limits: z.object({
+    max_callers_per_symbol: z.number().int(),
+    bfs_depth: z.number().int(),
+  }),
+});
+export type BlastRadiusResponse = z.infer<typeof BlastRadiusResponse>;
+
+/** `GET /pulls/:id/history` — merged PRs that touched the same files (GitHub). */
+export const PrHistoryResponse = PrHistory.extend({
+  /** Set when GitHub could not be read; `history` is then empty. */
+  unavailable_reason: z.string().nullable(),
+});
+export type PrHistoryResponse = z.infer<typeof PrHistoryResponse>;

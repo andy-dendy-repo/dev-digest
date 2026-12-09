@@ -39,6 +39,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ### 2026-12-03 — M4 devdigest-mcp (new package)
 New top-level npm package: stdio MCP server on SDK v2 (spec 2026-07-28) with five tools, an HTTP client of the API on :3001 — no server imports, no DB. Its own dependency-cruiser config plus `no-direct-fetch.test.ts` keep `fetch` inside `src/api/client.ts`. 130 hermetic tests incl. a real spawned process; `api-contract.it.test.ts` self-skips without a live stack.
 `get_blast_radius` is a registered stub with final schemas — the exercise.
+### 2026-12-05 — M4 Blast Radius: `get_blast_radius` implemented
+Supersedes "`get_blast_radius` is a registered stub" (2026-12-03): the tool resolves `repo`/`pr` → `GET /pulls/:id/blast` and returns the body unchanged as `structuredContent` plus a compact text (`renderBlastRadius` in `format.ts`) behind the untrusted notice. `ApiBlastRadius` added to `contracts.ts` and the live contract test.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

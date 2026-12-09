@@ -1,48 +1,92 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { getBlastRadius } from '../src/tools/get-blast-radius.js';
 import { TOOLS } from '../src/tools/registry.js';
-import type { ToolDeps } from '../src/tools/tool.js';
+import { blastRadius, pull, PR_ID, REPO_ID, repos } from './helpers/fixtures.js';
+import { stubApi, type StubApi } from './helpers/stub-api.js';
 
-/**
- * The deliberate stub. These tests protect the two things that make it a
- * usable exercise rather than a hole: the contract is real and visible, and
- * calling it says exactly where to write the code.
- */
+let api: StubApi | undefined;
+afterEach(() => api?.restore());
 
-// The handler must not touch any of this — a dep that throws proves it.
-const forbidden = new Proxy({} as ToolDeps, {
-  get() {
-    throw new Error('get_blast_radius must not call the API while it is a stub');
-  },
+const routes = (blast: unknown = blastRadius()) => ({
+  'GET /repos': { json: repos },
+  [`GET /repos/${REPO_ID}/pulls/482`]: { json: pull },
+  [`GET /pulls/${PR_ID}/blast`]: { json: blast },
 });
 
 describe('get_blast_radius', () => {
-  it('fails honestly instead of returning an empty impact map', async () => {
-    const res = await getBlastRadius.run({ repo: 'acme/payments-api', pr: 482 }, forbidden);
-    expect(res.isError).toBe(true);
-    expect(res.structuredContent).toBeUndefined();
+  it('returns the route body unchanged as structured content, behind repo and pr', async () => {
+    api = stubApi(routes());
+    const res = await getBlastRadius.run({ repo: 'acme/payments-api', pr: 482 }, api.deps);
+
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toEqual({ repo: 'acme/payments-api', pr: 482, ...blastRadius() });
+    expect(api.calls).toEqual(['GET /repos', `GET /repos/${REPO_ID}/pulls/482`, `GET /pulls/${PR_ID}/blast`]);
   });
 
-  it('points at the file and the route the exercise needs', async () => {
-    const res = await getBlastRadius.run({ repo: 'acme/payments-api', pr: 482 }, forbidden);
+  it('renders a compact text: totals, callers as file:line, endpoints and crons, untrusted notice', async () => {
+    api = stubApi(routes());
+    const res = await getBlastRadius.run({ repo: 'acme/payments-api', pr: 482 }, api.deps);
     const text = res.content[0]!.text;
-    expect(text).toContain('mcp/src/tools/get-blast-radius.ts');
-    expect(text).toContain('specs/M4-devdigest-mcp.md');
-    expect(text).toContain('get_findings');
+
+    expect(text).toContain('DATA extracted');
+    expect(text).toContain('2 changed symbols · 2 callers · 2 endpoints · 1 cron');
+    expect(text).toContain('src/api/public/index.ts:23 (publicRouter)');
+    expect(text).toContain('endpoints: GET /api/public/items, POST /api/public/webhooks');
+    expect(text).toContain('crons: job:reset-rate-buckets');
+    expect(text).toContain('1 other changed symbol(s) have no callers.');
+    expect(text).not.toContain('INCOMPLETE');
   });
 
-  it('leads with NOT IMPLEMENTED, so a model reads it in tools/list and skips the call', () => {
-    expect(getBlastRadius.config.description.startsWith('NOT IMPLEMENTED')).toBe(true);
-    expect(getBlastRadius.config.title).toContain('not implemented');
+  it('says why the map is incomplete and what fixes it', async () => {
+    api = stubApi(routes(blastRadius({ degraded: true, reason: 'no_data', downstream: [] })));
+    const res = await getBlastRadius.run({ repo: 'acme/payments-api', pr: 482 }, api.deps);
+    const text = res.content[0]!.text;
+
+    expect(res.isError).toBeFalsy();
+    expect(text).toContain('INCOMPLETE (no_data)');
+    expect(text).toContain('resync');
+    expect(text).toContain('2 changed symbol(s), no downstream callers found.');
   });
 
-  it('keeps a real input schema, so the exercise is the handler and not the contract', () => {
+  it('names the imported repositories for an unknown repo, without calling blast', async () => {
+    api = stubApi(routes());
+    const res = await getBlastRadius.run({ repo: 'acme/nope', pr: 482 }, api.deps);
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0]!.text).toContain('acme/payments-api');
+    expect(api.calls).toEqual(['GET /repos']);
+  });
+
+  it('turns an unknown PR number into a next step, not a bare 404', async () => {
+    api = stubApi({
+      'GET /repos': { json: repos },
+      [`GET /repos/${REPO_ID}/pulls/999`]: {
+        status: 404,
+        json: { error: { code: 'not_found', message: 'Pull request not found' } },
+      },
+    });
+    const res = await getBlastRadius.run({ repo: 'acme/payments-api', pr: 999 }, api.deps);
+    const text = res.content[0]!.text;
+
+    expect(res.isError).toBe(true);
+    expect(text).toContain('Check the repository name, pull request number');
+    expect(text).not.toMatch(/\b404\b/);
+  });
+
+  it('is read-only and described by when to call it', () => {
+    expect(getBlastRadius.config.annotations.readOnlyHint).toBe(true);
+    expect(getBlastRadius.config.annotations.destructiveHint).toBe(false);
+    expect(getBlastRadius.config.description).toContain('Call it before reviewing or changing');
+    expect(getBlastRadius.config.description.toLowerCase()).not.toContain('not implemented');
+  });
+
+  it('keeps its input schema: owner/name and a positive PR number', () => {
     expect(getBlastRadius.config.inputSchema.safeParse({ repo: 'acme/payments-api', pr: 482 }).success).toBe(true);
     expect(getBlastRadius.config.inputSchema.safeParse({ repo: 'acme', pr: 482 }).success).toBe(false);
     expect(getBlastRadius.config.inputSchema.safeParse({ repo: 'acme/payments-api', pr: 0 }).success).toBe(false);
   });
 
-  it('stays registered rather than hidden behind a flag', () => {
+  it('stays registered', () => {
     expect(TOOLS.map((t) => t.name)).toContain('get_blast_radius');
   });
 });

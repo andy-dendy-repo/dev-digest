@@ -24,12 +24,9 @@
 
 export type IndexStatus = 'full' | 'partial' | 'degraded' | 'failed';
 
-export type DegradedReason =
-  | 'flag_off'
-  | 'index_failed'
-  | 'index_partial'
-  | 'repo_too_large'
-  | 'no_data';
+/** Single source: the `DegradedReason` z.enum in `@devdigest/shared` (`contracts/review-api.ts`). */
+export type { DegradedReason } from '@devdigest/shared';
+import type { DegradedReason } from '@devdigest/shared';
 
 export interface IndexResult {
   status: IndexStatus;

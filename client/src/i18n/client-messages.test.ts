@@ -26,6 +26,6 @@ describe("client next-intl namespaces", () => {
   });
 
   it("sends only those namespaces", () => {
-    expect(pickClientMessages({ agents: { a: "A" }, blast: { b: "B" } })).toEqual({ agents: { a: "A" } });
+    expect(pickClientMessages({ agents: { a: "A" }, brief: { b: "B" } })).toEqual({ agents: { a: "A" } });
   });
 });

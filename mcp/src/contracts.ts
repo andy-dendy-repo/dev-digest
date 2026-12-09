@@ -113,6 +113,38 @@ export const ApiConventionsView = z.object({
 });
 export type ApiConventionsView = z.infer<typeof ApiConventionsView>;
 
+/**
+ * `GET /pulls/:id/blast` — the PR's blast radius, read from the repo-intel
+ * index (no model call). Described in full: every field is what the tool hands
+ * the agent, and none of it is secret. `reason`/`indexed_sha` are nullable
+ * server-side, so nullish here.
+ */
+export const ApiBlastCaller = z.object({
+  name: z.string(),
+  file: z.string(),
+  line: z.number(),
+});
+
+export const ApiBlastDownstream = z.object({
+  symbol: z.string(),
+  callers: z.array(ApiBlastCaller),
+  endpoints_affected: z.array(z.string()),
+  crons_affected: z.array(z.string()),
+  rank: z.number(),
+  truncated: z.boolean(),
+});
+
+export const ApiBlastRadius = z.object({
+  changed_symbols: z.array(z.object({ name: z.string(), file: z.string(), kind: z.string() })),
+  downstream: z.array(ApiBlastDownstream),
+  summary: z.string(),
+  degraded: z.boolean(),
+  reason: z.string().nullish(),
+  indexed_sha: z.string().nullish(),
+  limits: z.object({ max_callers_per_symbol: z.number(), bfs_depth: z.number() }),
+});
+export type ApiBlastRadius = z.infer<typeof ApiBlastRadius>;
+
 /** The server's error envelope: `{ error: { code, message, details } }`. */
 export const ApiErrorBody = z.object({
   error: z.object({

@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
-import { guard, PrArg, RepoArg, toolError, type ToolDefinition } from './tool.js';
+import { capText, renderBlastRadius, withUntrustedNotice } from '../format.js';
+import { guard, PrArg, RepoArg, toolOk, type ToolDefinition } from './tool.js';
 
 const Input = z.object({
   repo: RepoArg,
@@ -7,31 +8,29 @@ const Input = z.object({
 });
 
 /**
- * Registered, documented, and deliberately not implemented — this is the M4
- * exercise (see `specs/M4-devdigest-mcp.md`).
+ * The impact map of a pull request: `GET /pulls/:id/blast`, unchanged.
  *
- * The input schema is final, so the exercise is the handler and the server
- * route behind it, not contract design. Two pieces are missing:
- *   1. a server route over `RepoIntelService.getBlastRadius(repoId, files)`,
- *      which exists in `server/src/modules/repo-intel/blast.ts` and has zero
- *      consumers today;
- *   2. the mapping from its `BlastResult` (a plain TS interface) to the shape
- *      described in the spec — note the Zod `BlastRadius` in
- *      `contracts/brief.ts` is a *different*, snake_case shape that nothing
- *      produces, so that route needs a new shared contract.
+ * The server does all the work — it reads the repo-intel index built at clone
+ * time (symbols, resolved references, file rank, per-file endpoint/cron facts)
+ * and groups callers under the changed symbol they reach. This tool computes
+ * nothing: it resolves `owner/name` + PR number to the PR id, calls the route,
+ * and returns the body as structured content, so the agent sees exactly what
+ * the Overview tab's Blast radius block shows.
  *
- * It stays in `tools/list` rather than being hidden behind a flag so the
- * contract is visible; NOT IMPLEMENTED leads the description so an agent
- * usually reads it there and never spends a call.
+ * Symbol names, paths and endpoint literals come from the repository's code,
+ * which a pull request author controls, so the text carries the untrusted notice.
  */
 export const getBlastRadius: ToolDefinition<typeof Input> = guard({
   name: 'get_blast_radius',
   config: {
-    title: 'Impact map for a pull request (not implemented)',
+    title: 'Impact map for a pull request',
     description:
-      'NOT IMPLEMENTED — every call returns an error. Reserved for the impact map of a pull ' +
-      'request: which symbols it changes, which callers and HTTP endpoints those reach, and how ' +
-      'far the change ripples. Do not call it; for review results use get_findings.',
+      'Show what else in the repository a pull request can break: the symbols declared in its ' +
+      'changed files, the callers of each symbol as file:line, and the HTTP endpoints and cron ' +
+      'jobs those callers sit behind. Call it before reviewing or changing a pull request, or ' +
+      'when asked what a change affects. Reads the prebuilt code index — no model call, nothing ' +
+      'billed. `degraded: true` means the index is incomplete and the map may miss callers; ' +
+      '`reason` says why.',
     inputSchema: Input,
     annotations: {
       readOnlyHint: true,
@@ -40,11 +39,14 @@ export const getBlastRadius: ToolDefinition<typeof Input> = guard({
       openWorldHint: false,
     },
   },
-  run: async () =>
-    toolError(
-      'get_blast_radius is not implemented yet — this is the DevDigest M4 exercise. ' +
-        'Implement mcp/src/tools/get-blast-radius.ts against a new GET /repos/:id/blast-radius ' +
-        'route over RepoIntelService.getBlastRadius (see specs/M4-devdigest-mcp.md). ' +
-        'For review results use get_findings instead.',
-    ),
+  run: async ({ repo, pr }, { client, resolver, maxChars }) => {
+    const { prId } = await resolver.pull(repo, pr);
+    const blast = await client.blastForPull(prId);
+    const text = capText(
+      withUntrustedNotice(renderBlastRadius(repo, pr, blast)),
+      maxChars,
+      'The structured content carries the full map.',
+    );
+    return toolOk({ repo, pr, ...blast }, text);
+  },
 });

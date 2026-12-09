@@ -31,6 +31,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-28 — `Modal` children get no padding.** Wrap the body in a padded container (`s.body`, as `CreateAgentModal` does), because `vendor/ui/kit/Modal.tsx` renders children flush to the edge. (`client/src/vendor/ui/kit/Modal.tsx`)
 - **2026-12-01 — Sticky elements on the PR page must offset by the PR header height.** `PrDetailHeader` is itself `sticky; top:0` in AppFrame's `<main>` scroller, so a nested sticky at `top:0` sticks *under* it and looks broken; use `top: var(--pr-header-h)` via `PR_HEADER_HEIGHT_VAR` (`pulls/[number]/_components/pr-layout.ts`), which `usePublishHeaderHeight` keeps up to date.
 - **2026-12-01 — Feed findings to the diff viewer as data, not hooks.** `components/diff-viewer` takes an optional `DiffFindingApi` prop built in `DiffTab/useDiffFindings.ts`; keep `@/lib/hooks/*` out of `diff-viewer/*` so the skills `VersionPanel` consumer and the smoke test keep working without providers.
+- **2026-12-05 — `--info` / `--info-bg` are grey, not blue.** For a blue-tinted chip (endpoint badges in the Blast radius card) use `--accent-bg` / `--accent-text`; amber chips use `--warn` / `--warn-bg`. (`client/src/vendor/ui/styles.css`, `BlastRadiusCard/_components/BlastTree/styles.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -44,6 +45,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — fflate 0.8 zip fixtures are corrupt under jsdom.** Run a test that builds zips with `zipSync`/`strToU8` in `// @vitest-environment node`, because fflate checks `instanceof Uint8Array` and jsdom's realm differs: the data is treated as a nested folder (`a.md/0/`, `a.md/1/`). Browser code is unaffected. (`client/src/lib/skill-archive.test.ts`)
 - **2026-11-28 — Supersedes "`React.useEffectEvent` is stable in react 19.3.1" (2026-11-27):** don't use it. Next 15's App Router renders with its bundled React (`next/dist/compiled/react`), not the `node_modules` one, and that build has no `useEffectEvent`; the PR page crashed in the browser with `useEffectEvent is not a function` while tsc and vitest passed. Check an API against `next/dist/compiled/react`, not the installed `react` version. Keep a subscription's latest callback in a ref updated in `useLayoutEffect` (`useRunEvents`' `onSettled`). Now a lint error, together with the other react 19.3 exports Next's copy lacks: `Activity`, `ViewTransition`, `addTransitionType` (2026-11-28 diff of `Object.keys`). (`client/src/lib/hooks/reviews.ts`, `client/eslint.config.mjs`)
 - **2026-11-28 — next-intl 3.26 `format.relativeTime(date)` needs an explicit `now`, clamped to the date.** Pass `useNow({ updateInterval })` and clamp it with `latest(now, date)` (`ConventionsView.tsx`), because without `now` it logs `ENVIRONMENT_FALLBACK`, and with a stale `now` a timestamp written after the last tick renders "in 41 seconds". (`client/src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx`)
+- **2026-12-05 — next-intl 3.26 `format.dateTime` logs `ENVIRONMENT_FALLBACK` in Vitest.** The test provider sets no time zone; pass `timeZone: "UTC"` in the format options (also makes dates deterministic). (`BlastRadiusCard/_components/PriorPrs/PriorPrs.tsx`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -74,6 +76,8 @@ Next special files + server page shells with metadata + client namespace pick (F
 `/repos/:repoId/conventions` (cards with inline rule edit, GitHub evidence link, Accept/Reject toggles, Deselect all) + `ConventionSkillModal` keyed on the server draft; `MarkdownEditor` promoted to `components/skills/`; nav item + `g c`; repo switcher keeps the repo-scoped section.
 ### 2026-12-01 — M3 Smart Diff (client)
 Files changed tab groups by role (sticky `SmartDiffGroup`, `● N` files-with-findings, docs/boilerplate folded), findings inline via `FindingCard` (promoted to `components/finding-card`), Smart/Original order, shared comments toggle. Client mirrors the server's latest-per-agent rule in `DiffTab/helpers.ts` — keep both in sync.
+### 2026-12-05 — M4 Blast Radius (client)
+`BlastRadiusCard` on the Overview tab: summary stats, collapsible Tree, SVG Graph (layout in `BlastGraph/helpers.ts`), lazy Prior PRs, degraded badge + Resync. `blast` added to `CLIENT_NAMESPACES`; `repoId` is now required in `PrContextValue` (every `PrProvider` literal in tests needs it). Caller links pin to `indexed_sha`, falling back to head sha.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

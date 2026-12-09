@@ -95,7 +95,7 @@ describe('the server as a real stdio process', () => {
     expect(text).not.toContain('SECRET PROMPT');
   });
 
-  it('returns the stub tool as an error result rather than crashing the connection', async () => {
+  it('returns a failing tool call (unknown repo) as an error result rather than crashing the connection', async () => {
     const res = await client.callTool({
       name: 'get_blast_radius',
       arguments: { repo: 'acme/payments-api', pr: 482 },

@@ -68,7 +68,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
 
   return (
     <AppShell crumb={crumb}>
-      <PrProvider value={{ prId, repoFullName: d.repoFullName, headSha: pr.head_sha }}>
+      <PrProvider value={{ prId, repoId, repoFullName: d.repoFullName, headSha: pr.head_sha }}>
         <PrDetailHeader
           pr={pr}
           prId={prId}

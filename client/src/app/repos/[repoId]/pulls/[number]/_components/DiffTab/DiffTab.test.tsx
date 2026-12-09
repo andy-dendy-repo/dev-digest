@@ -66,7 +66,7 @@ const REVIEWS: ReviewRecord[] = [
 
 function renderTab(reviews: ReviewRecord[]) {
   return renderWithProviders(
-    <PrProvider value={{ prId: "pr-1", repoFullName: "acme/api", headSha: "abc" }}>
+    <PrProvider value={{ prId: "pr-1", repoId: "repo-1", repoFullName: "acme/api", headSha: "abc" }}>
       <DiffTab prId="pr-1" filesCount={FILES.length} files={FILES} reviews={reviews} canComment />
     </PrProvider>,
   );
