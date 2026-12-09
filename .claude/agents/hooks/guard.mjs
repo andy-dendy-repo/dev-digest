@@ -2,7 +2,7 @@
 // PreToolUse hook for the project subagents (wired in their frontmatter `hooks:`; runs only while
 // that subagent is active). Usage: node guard.mjs <profile>
 //
-//   readonly-bash  (Bash)        architecture-reviewer, plan-verifier: read/check commands only
+//   readonly-bash  (Bash)        architecture-reviewer, plan-verifier, spec-creator: read/check commands only
 //   test-bash      (Bash)        test-writer: readonly-bash + mutate.mjs
 //   test-paths     (Edit|Write)  test-writer: test files only
 //   doc-paths      (Edit|Write)  doc-writer: docs folders only, never docs/agent-prompts/

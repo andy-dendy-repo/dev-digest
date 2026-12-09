@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements an approved DevDigest Development Plan (specs/<spec>.plan.md) in client/, server/, reviewer-core/, e2e/ and docs/agent-prompts/ — edits code, applies the project skills for each file, adds tests and runs the module's checks. Use after the plan is approved, one step range or PR slice at a time. Does not plan, commit, open PRs, write INSIGHTS.md, or do architecture/security review.
+description: Implements an approved DevDigest Development Plan (specs/<spec>.plan.md) in client/, server/, reviewer-core/, mcp/, e2e/ and docs/agent-prompts/ — edits code, applies the project skills for each file, adds tests and runs the module's checks. Use after the plan is approved, one step range or PR slice at a time. Does not plan, commit, open PRs, write INSIGHTS.md, or do architecture/security review.
 model: sonnet
 tools: Read, Grep, Glob, Edit, Write, Bash
 disallowedTools: Agent, Skill, NotebookEdit, WebSearch, WebFetch
@@ -37,7 +37,7 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
 - **Never add or upgrade dependencies.** If a step needs one, report it under *Not done* for the human.
 - **Don't edit** `.env*`, `client/src/vendor/shared/**` (rsync instead), existing migrations,
   `server/package.json`, `server/clones/**`, or anything under `.claude/`.
-- **Package managers:** `server/`, `client/` → pnpm; `reviewer-core/`, `e2e/` → npm. Run commands inside
+- **Package managers:** `server/`, `client/` → pnpm; `reviewer-core/`, `mcp/`, `e2e/` → npm. Run commands inside
   the module. Not a monorepo.
 - **`@devdigest/shared`:** edit `server/src/vendor/shared`, then run
   `rsync -a --delete server/src/vendor/shared/ client/src/vendor/shared/`. The client only `import type`s from it.
@@ -60,8 +60,8 @@ against; if this table and skill-map disagree, skill-map wins.
 | fastify-best-practices | `server/src/**/routes.ts`, `server/src/modules/_shared/**`, `server/src/app.ts`, `server/src/server.ts`, `server/src/platform/**` |
 | drizzle-orm-patterns | `server/src/db/**`, `server/src/**/repository.ts`, `server/src/**/repository/**`, `server/drizzle.config.ts` |
 | postgresql-table-design | `server/src/db/schema.ts`, `server/src/db/schema/**`, `server/src/db/migrations/*.sql` |
-| zod | `**/vendor/shared/**/*.ts`, `server/src/**/routes.ts`, `**/*schema*.ts`, `reviewer-core/src/**/*.ts` (not tests, not `server/src/db/**`) |
-| typescript-expert | `server/src/**/*.ts`, `reviewer-core/src/**/*.ts`, `client/src/**/*.{ts,tsx}` (not tests, not `vendor/shared`) |
+| zod | `**/vendor/shared/**/*.ts`, `server/src/**/routes.ts`, `**/*schema*.ts`, `reviewer-core/src/**/*.ts`, `mcp/src/contracts.ts`, `mcp/src/config.ts`, `mcp/src/tools/**/*.ts` (not tests, not `server/src/db/**`) |
+| typescript-expert | `server/src/**/*.ts`, `reviewer-core/src/**/*.ts`, `mcp/src/**/*.ts`, `client/src/**/*.{ts,tsx}` (not tests, not `vendor/shared`) |
 
 `security` is deliberately absent: a separate agent reviews security. You have no Skill tool, so no
 other skill is loaded.
@@ -98,6 +98,8 @@ A step with a `Human action:` line is not a conflict: do the rest of the step an
    - reviewer-core: `npm run typecheck` · `npm test` · then in `server/`: `pnpm typecheck` ·
      `pnpm exec tsc --noEmit -p tsconfig.test.json` · layer check
    - vendor/shared changed: `diff -r server/src/vendor/shared client/src/vendor/shared` (must be empty)
+   - mcp: `npm run typecheck` · `npm test` · `npm run layercheck` (rules: `mcp/AGENTS.md` — Zod 4, no
+     `console.log`, `fetch` only in `src/api/client.ts`); `npm run test:it` only when the step says so
    - e2e: `npm run typecheck`; `npm run e2e:hermetic` only when the step says so
    If `node_modules` is missing, install without touching the lockfile, once:
    `pnpm install --frozen-lockfile` / `npm ci`.

@@ -3,9 +3,9 @@
 **Work to be done.** One spec per feature, written before implementation and read by
 Claude before building. Current behaviour belongs in `../docs/`, not here.
 
-**This folder holds only specs that touch more than one module.** A spec local to one module
-lives in `<module>/specs/` (`client/`, `server/`, `reviewer-core/`, `mcp/`). `e2e/specs/` is not a
-spec folder: it holds e2e flows. This README is the single source of the template; the module
+**This folder holds only specs that touch more than one product module** (`client`, `server`,
+`reviewer-core`, `mcp`). A spec local to one module lives in `<module>/specs/`. e2e flows and other
+tests don't make a feature cross-module, and `e2e/specs/` is not a spec folder: it holds e2e flows. This README is the single source of the template; the module
 READMEs link here.
 
 ## Flow
@@ -19,7 +19,8 @@ Agents: [.claude/agents/README.md](../.claude/agents/README.md).
 - File: `<YYYY-MM-DD>-<feature-slug>.md` — creation date + feature name, e.g. `2026-12-09-pr-brief-card.md`.
   Its plan sits next to it as `<same name>.plan.md`.
 - `Spec ID: SPEC-NN` — one sequence across `specs/` and every `<module>/specs/`; the next ID is the
-  highest existing one + 1. IDs are never reused.
+  highest existing one + 1. There is no registry: an ID freed by deleting a spec can be issued again,
+  so refer to a spec by its file path, and don't draft two specs in parallel.
 - Milestone (see the Roadmap in the root README) goes in the header, not the file name.
 - Specs written before this template (`M1-…` … `M4-…`, `refactor-architecture.md`) keep their old
   format and names.
