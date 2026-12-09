@@ -37,6 +37,8 @@ First real run of the suite on this machine: fixed flow 02's `Cost` → `COST` (
 Added `10-conventions.flow.json` (sidebar → Conventions → `1 of 3 accepted` → skill modal → Cancel) over seeded candidates; `./scripts/e2e.sh`: 10/10 pass.
 ### 2026-12-01 — M3 Smart Diff flow
 Added `12-pr-smart-diff` on seeded PR #484 (group order, folded boilerplate, `● 2`, dots, inline findings, Original order); filled README rows 08/09.
+### 2026-12-09 — SPEC-01 Project Context flow 13
+Added `13-project-context.flow.json` (sidebar → Project Context → agent Context tab); type-checked but not run because `agent-browser` was not installed. Its `find role button click --name Context` may also match the sidebar item; check on first run.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

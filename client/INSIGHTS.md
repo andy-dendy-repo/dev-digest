@@ -7,6 +7,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 
 ## What Works
 <!-- Approaches and solutions that proved themselves. -->
+- **2026-12-09 — Mock `@/lib/api`, not the hooks, for optimistic-save components.** The real TanStack cache and save queue then run in the test, so ordering, revert and refetch are exercised as in production. (`client/src/components/context-attachments/ContextAttachments.test.tsx`)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
@@ -32,6 +33,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-01 — Sticky elements on the PR page must offset by the PR header height.** `PrDetailHeader` is itself `sticky; top:0` in AppFrame's `<main>` scroller, so a nested sticky at `top:0` sticks *under* it and looks broken; use `top: var(--pr-header-h)` via `PR_HEADER_HEIGHT_VAR` (`pulls/[number]/_components/pr-layout.ts`), which `usePublishHeaderHeight` keeps up to date.
 - **2026-12-01 — Feed findings to the diff viewer as data, not hooks.** `components/diff-viewer` takes an optional `DiffFindingApi` prop built in `DiffTab/useDiffFindings.ts`; keep `@/lib/hooks/*` out of `diff-viewer/*` so the skills `VersionPanel` consumer and the smoke test keep working without providers.
 - **2026-12-05 — `--info` / `--info-bg` are grey, not blue.** For a blue-tinted chip (endpoint badges in the Blast radius card) use `--accent-bg` / `--accent-text`; amber chips use `--warn` / `--warn-bg`. (`client/src/vendor/ui/styles.css`, `BlastRadiusCard/_components/BlastTree/styles.ts`)
+- **2026-12-09 — A `useQuery` before a "no repo" early return still fires.** Give such hooks an `enabled` flag (`useContextAttachments(kind, id, !!repoId)`) instead of relying on the guard. (`client/src/lib/hooks/project-context.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -46,6 +48,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-28 — Supersedes "`React.useEffectEvent` is stable in react 19.3.1" (2026-11-27):** don't use it. Next 15's App Router renders with its bundled React (`next/dist/compiled/react`), not the `node_modules` one, and that build has no `useEffectEvent`; the PR page crashed in the browser with `useEffectEvent is not a function` while tsc and vitest passed. Check an API against `next/dist/compiled/react`, not the installed `react` version. Keep a subscription's latest callback in a ref updated in `useLayoutEffect` (`useRunEvents`' `onSettled`). Now a lint error, together with the other react 19.3 exports Next's copy lacks: `Activity`, `ViewTransition`, `addTransitionType` (2026-11-28 diff of `Object.keys`). (`client/src/lib/hooks/reviews.ts`, `client/eslint.config.mjs`)
 - **2026-11-28 — next-intl 3.26 `format.relativeTime(date)` needs an explicit `now`, clamped to the date.** Pass `useNow({ updateInterval })` and clamp it with `latest(now, date)` (`ConventionsView.tsx`), because without `now` it logs `ENVIRONMENT_FALLBACK`, and with a stale `now` a timestamp written after the last tick renders "in 41 seconds". (`client/src/app/repos/[repoId]/conventions/_components/ConventionsView/ConventionsView.tsx`)
 - **2026-12-05 — next-intl 3.26 `format.dateTime` logs `ENVIRONMENT_FALLBACK` in Vitest.** The test provider sets no time zone; pass `timeZone: "UTC"` in the format options (also makes dates deterministic). (`BlastRadiusCard/_components/PriorPrs/PriorPrs.tsx`)
+- **2026-12-09 — `Checkbox` from `@devdigest/ui` takes no `aria-label`.** Pass an sr-only `<span>` as its `label` so `getByRole("checkbox", { name })` works. (`client/src/components/context-attachments/ContextAttachments.tsx`)
+- **2026-12-09 — RTL: a `disabled` button never receives key events.** `user-event` can't target it and even `fireEvent.keyDown` does not reach `onKeyDown`, so a keyboard test can't kill a guard behind `disabled`. Cover the guard through a path that isn't gated (e.g. drag/drop). (`ContextAttachments.test.tsx` AC-26)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -53,6 +57,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — `Error: Not implemented: window.confirm` in a passing test.** jsdom has no `confirm`; a test reached a confirm it did not stub (e.g. Enter on a focused button inside a `role="button"` header). Stub with `vi.spyOn(window, "confirm").mockReturnValue(…)` and check which element has focus. (`client/src/app/repos/[repoId]/pulls/[number]/_components/ReviewRunAccordion/ReviewRunAccordion.test.tsx`)
 - **2026-11-28 — Many tests fail with "Invalid hook call" after adding a dependency.** Add the package to `test.server.deps.inline` in `vitest.config.ts`: tests resolve React to Next's bundled copy (Vite aliases + a CJS require hook), but an externalized ESM dep goes through Node's ESM resolver and loads `node_modules` React, so two Reacts run side by side. (`client/vitest.config.ts`, `client/src/test/next-react-hook.ts`)
 - **2026-12-01 — `providers.test.tsx` "stays silent for a mutation…" fails with an `Internal error` toast.** `Providers` → `RepoProvider` queries the real API at `NEXT_PUBLIC_API_BASE` (default `:3001`); a running dev API that returns 500 leaks into the test. Run `NEXT_PUBLIC_API_BASE=http://localhost:1 pnpm test` or stop the dev API.
+- **2026-12-09 — `vitest run` path or `-t` filters containing `[repoId]` match nothing in a shell.** The brackets are glob/regex syntax; filter by a name fragment instead (`pnpm exec vitest run ProjectContextView`).
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -78,6 +83,8 @@ Next special files + server page shells with metadata + client namespace pick (F
 Files changed tab groups by role (sticky `SmartDiffGroup`, `● N` files-with-findings, docs/boilerplate folded), findings inline via `FindingCard` (promoted to `components/finding-card`), Smart/Original order, shared comments toggle. Client mirrors the server's latest-per-agent rule in `DiffTab/helpers.ts` — keep both in sync.
 ### 2026-12-05 — M4 Blast Radius (client)
 `BlastRadiusCard` on the Overview tab: summary stats, collapsible Tree, SVG Graph (layout in `BlastGraph/helpers.ts`), lazy Prior PRs, degraded badge + Resync. `blast` added to `CLIENT_NAMESPACES`; `repoId` is now required in `PrContextValue` (every `PrProvider` literal in tests needs it). Caller links pin to `indexed_sha`, falling back to head sha.
+### 2026-12-09 — SPEC-01 Project Context (client)
+New `/repos/[repoId]/context` page (view-only list + preview, "N tokens total" footer), shared `components/context-{attachments,document-preview,type-pill}` used by the agent and skill Context tabs, and the trace drawer's "Project context — attached specs (untrusted)" section with per-doc tokens and skipped docs. "Missing" rows are a client rule, suppressed when the listing is truncated or the repo is cloning.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

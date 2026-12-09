@@ -38,6 +38,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-09 — Edited agent files don't reach a running session.** A subagent spawned after its `.md` changed still runs the definition loaded at session start (old tools, no new `skills:`); smoke-test agent frontmatter only after a restart.
 - **2026-12-09 — No Grep/Glob tools in this Claude Code build.** Agents (main session too) search through Bash, so a `tools:` list naming Grep/Glob gives nothing and Bash-less agents can't search at all; `guard.mjs readonly-bash` now allows `grep` and `git grep` (not `-O`), Bash-less agents delegate search to `researcher`. (`.claude/agents/hooks/guard.mjs`)
 - **2026-12-09 — Single MCP tool names work in an agent's `tools:`.** Supersedes the open question "Do single MCP tool names work in an agent's `tools:`?" (2026-12-09): after a restart spec-creator got exactly `mcp__devdigest__get_findings|get_blast_radius|get_conventions|list_agents`, not `run_agent_on_pr`; nested `researcher` spawn and all six `skills:` worked too.
+- **2026-12-09 — The test-writer Bash guard rejects pipes, `;` and a backslash inside double quotes.** In that agent use single-quoted patterns or the Read/Grep tools instead of shell chains. (`.claude/agents/test-writer.md`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -74,6 +75,8 @@ Left out on purpose: `get_blast_radius` (the exercise) and any e2e coverage (the
 
 ### 2026-12-09 — spec-creator agent, planner → implementation-planner
 Added `.claude/agents/spec-creator.md` (EARS specs, design review, blocking questions first, write scope by prompt only) and renamed `planner` to `implementation-planner` (requirements review, recommendations, single- vs multi-agent execution, never touches specs). New spec template, naming `<YYYY-MM-DD>-<slug>.md`, global `SPEC-NN` and statuses draft/approved/implemented/superseded in `specs/README.md`. Not yet tried end-to-end: needs a session restart and a trial run.
+### 2026-12-09 — SPEC-01 Project Context via /sdd
+Full /sdd run on one branch (Q1 b): 3 slices, every architecture review clean on round 1, 2 verify rounds (round 1 test-only gaps). Open: AC-59 manual eval, e2e flow 13 run (agent-browser), `pnpm db:migrate` for 0016.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
