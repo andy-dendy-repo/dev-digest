@@ -13,7 +13,7 @@ transcripts; the only file it writes is `docs/retros/ledger.md`.
 From the repo root:
 
 ```sh
-node .claude/skills/workflow-retro/scripts/retro.mjs --deep            # latest session, all subagents
+node .claude/skills/workflow-retro/scripts/retro.mjs --deep            # latest session other than this one, all subagents
 node .claude/skills/workflow-retro/scripts/retro.mjs --session <id> --deep
 node .claude/skills/workflow-retro/scripts/retro.mjs --deep --json     # for comparing runs
 ```
@@ -23,8 +23,12 @@ node .claude/skills/workflow-retro/scripts/retro.mjs --deep --json     # for com
   for type, model and spawn depth). Use it for any run that delegated work; the parent's numbers
   leave out its children.
 
-Usage is deduplicated by message id. Duration is first → last event of each transcript. Peak
-concurrency is the largest number of subagent transcripts whose time spans overlap.
+Without `--session` it takes the newest transcript **other than the session running it**
+(`CLAUDE_CODE_SESSION_ID`), so run it in a fresh session right after the pipeline — or pass
+`--session <id>` (transcript file names under `~/.claude/projects/<project>/`). Usage is deduplicated
+by message id. Duration is **active time**: gaps longer than `--idle-gap` minutes (default 10)
+between events are dropped, so time spent waiting for your answers doesn't count. Peak concurrency
+is the largest number of subagent transcripts whose time spans overlap.
 
 ## 2. Read the numbers
 | Look at | Suggests |
@@ -45,7 +49,7 @@ skill, the spec template). "Be more efficient" is not an action. No change neede
 Append one row to [docs/retros/ledger.md](../../../docs/retros/ledger.md) (never edit old rows):
 
 ```
-| YYYY-MM-DD | <feature / spec> | <session id, first 8> | <wall min> | <subagents> / peak <n> | <input+cache k> | <output k> | <cache hit %> | <actions, short> |
+| YYYY-MM-DD | <feature / spec> | <session id, first 8> | <active min> | <subagents> / peak <n> | <input+cache k> | <output k> | <cache hit %> | <actions, short> |
 ```
 
 Show the report and the new ledger row to the user. Don't commit.

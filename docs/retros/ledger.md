@@ -6,5 +6,5 @@ made the next run cheaper, faster or more reliable. Append only.
 
 Tokens: *input* = input + cache write + cache read, across the main session and every subagent.
 
-| Date | Feature / spec | Session | Wall (min) | Subagents / peak | Input (k) | Output (k) | Cache hit | Actions |
+| Date | Feature / spec | Session | Active (min) | Subagents / peak | Input (k) | Output (k) | Cache hit | Actions |
 |---|---|---|---|---|---|---|---|---|

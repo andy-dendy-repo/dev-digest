@@ -64,9 +64,11 @@ Suggested next step: <e.g. "verify specs/M2-skills.plan.md, steps 1–4">
      IDs: number its criteria `S<n>` in order).
    Only the task range you were given, plus spec criteria those tasks claim to cover (`→ AC-n`). For the
    final `Verify` task: every task and every AC.
-   - `M<AC>` — the plan's traceability matrix row: the AC has a task, a test that exercises it, and a
-     commit that contains them (`git log --oneline <base>..HEAD -- <files>`). An AC with no task or no
-     test is **Not met**.
+   - `M<AC>` — the plan's traceability matrix row: the AC has a task and a test that exercises it; the
+     commit is the sha from `git log --oneline <base>..HEAD -- <files>`, or `uncommitted` when the change
+     is only in the working tree (implementer doesn't commit — that is not a gap). A P1/P2 AC with no
+     task or no test is **Not met**; a P3 AC the plan left out is **Not planned** (report it, don't send
+     it back as a gap).
 3. **Collect evidence** per row: read the code (`path:line`), find the test (file + `it`/`test` name),
    run the commands the *Done when* names, in the module's cwd:
    - client: `pnpm typecheck` · `pnpm lint` · `pnpm test`

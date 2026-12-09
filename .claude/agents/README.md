@@ -34,7 +34,7 @@ the main session, which relays questions and passes artifacts on.
 ## Catalog
 | Agent | Responsibility | Model | Permissions | Input | Output |
 |---|---|---|---|---|---|
-| [researcher](researcher.md) | Answer one concrete question about the repo or external sources | sonnet | Read-only: Read, Grep, Glob, Bash (read-only by prompt), WebSearch, WebFetch. No Write/Edit/Skill/Agent | A concrete question | Research report: answer, findings + evidence, sources, **Not found** |
+| [researcher](researcher.md) | Answer one concrete question about the repo or external sources | sonnet | Read-only: Read, Grep, Glob, Bash through `guard.mjs research-bash`, WebSearch, WebFetch. No Write/Edit/Skill/Agent | A concrete question | Research report: answer, findings + evidence, sources, **Not found** |
 | [spec-creator](spec-creator.md) | Write a feature spec (what and why, EARS ACs with AC-IDs) from an idea and the design sources you give; clarify along six categories; mark unknowns `[NEEDS CLARIFICATION]`; review the design for gaps, corner cases, module interactions and UX | opus | Read, Grep, Glob, Edit, Write, Bash, **Agent** (→ researcher), WebFetch, devdigest-mcp read tools (`get_findings`, `get_blast_radius`, `get_conventions`, `list_agents`; not `run_agent_on_pr`). **Writes one spec file — by prompt, no hook.** Bash through `guard.mjs readonly-bash`. Preloads 6 project-knowledge skills | A feature request + design sources (text, screenshots, existing `client/` pages) | Phase 1: Blocking questions. Phase 2: `specs/` or `<module>/specs/<YYYY-MM-DD>-<feature>.md` (`draft`) + report (Spec written · Needs clarification · UX proposals · Facts used · Not verified · Insight candidates) |
 | [implementation-planner](implementation-planner.md) | Turn an approved spec into an implementation plan (how and in what order) that respects modules, skills, INSIGHTS and architecture rules; every task → AC-ID → test; recommend better ways; lay out single- and multi-agent execution; final task is plan-verifier. Doesn't clarify requirements or write specs | opus | Read-only: Read, Grep, Glob, **Agent** (→ researcher). No Bash/Write/Edit/Skill/web. Preloads the 10 implementation skills | `specs/<name>.md` or `<module>/specs/<name>.md` with `Status: approved`, no `[NEEDS CLARIFICATION]` | Plan text, saved next to the spec as `<name>.plan.md` (Questions for the user · Recommendations · Context · Decisions · Constraints · Insights applied · Skills check · PR slicing · Execution mode · Tasks `T<n> → AC → test` with Done-when · Verify task · Traceability matrix · Verification · Out of scope · Risks · Wrap-up) |
 | [implementer](implementer.md) | Execute an approved plan in client/, server/, reviewer-core/, mcp/, e2e/, docs/agent-prompts/; apply the skills for each file; run the module checks; self-check only against the plan | sonnet | Read, Grep, Glob, Edit, Write, Bash. No Skill/Agent/web. Preloads the 10 implementation skills | `<name>.plan.md` + task range | Code + tests, Implementation Report (Steps · Skills applied · Deviations · Checks with command/result · Tests added/changed · Not done · Handoff to reviewers · Insight candidates) |
@@ -80,9 +80,12 @@ instead of editing `INSIGHTS.md`). That override is prompt-level, not enforced.
 ## How permissions are enforced
 | What | Enforced by | Applies to |
 |---|---|---|
-| Which tools exist (no Skill/Agent/web, no Write/Edit for reviewers) | `tools` / `disallowedTools` | all |
-| Bash: read, search (`grep`, `git grep`) and check commands only | [`hooks/guard.mjs`](hooks/guard.mjs) `readonly-bash` via frontmatter `hooks: PreToolUse` | plan-verifier, architecture-reviewer, spec-creator |
+| Which tools exist (no Skill for anyone; no Agent/web except below; no Write/Edit for reviewers) | `tools` / `disallowedTools` | all |
+| `Agent` may spawn only `researcher` (the `Agent(type)` list is ignored in subagents, so a hook checks `subagent_type`) | `guard.mjs agent-researcher` | spec-creator, implementation-planner |
+| WebFetch / WebSearch | `tools` | researcher (both), spec-creator (WebFetch, for URLs the user gives) |
+| Bash: read, search (`grep`, `git grep` with read-only flags only — no `-O` pager, long flags spelled out) and check commands only | [`hooks/guard.mjs`](hooks/guard.mjs) `readonly-bash` via frontmatter `hooks: PreToolUse` | plan-verifier, architecture-reviewer, spec-creator |
 | Bash: the same + [`hooks/mutate.mjs`](hooks/mutate.mjs) | `guard.mjs test-bash` | test-writer |
+| Bash: the same + `cat`/`wc`/`head`/`tail` (no `-f`) + read-only `gh` (view/list/diff/checks/status, `gh api` GET) | `guard.mjs research-bash` | researcher |
 | Edit/Write only to test files | `guard.mjs test-paths` | test-writer |
 | Edit/Write only to `specs/*.md` and `<module>/specs/*.md` (no plans, READMEs, `e2e/specs`) | **prompt only, by choice** (no hook) | spec-creator |
 | Edit/Write only to `docs/**` (not `docs/agent-prompts/**`) and `<module>/docs/**` | `guard.mjs doc-paths` | doc-writer |
@@ -150,7 +153,7 @@ Documentation: [D1] [Diátaxis — start here](https://diataxis.fr/start-here/) 
 | Rule | Where | Source |
 |---|---|---|
 | Read-only enforced by the tool list, not the prompt | `tools`, `disallowedTools` | S1, S4 |
-| No Skill tool (`skills:` doesn't restrict Skill); `Agent` only to send research to parallel `researcher` subagents — the `Agent(type)` list is ignored in subagents, so the restriction is in the prompt | `tools`, `disallowedTools`, Hard rules | S1, L5 |
+| No Skill tool (`skills:` doesn't restrict Skill); `Agent` only to send research to parallel `researcher` subagents — the `Agent(type)` list is ignored in subagents, so `guard.mjs agent-researcher` blocks every other type and the planner stays read-only | `tools`, `disallowedTools`, `hooks` | S1, H1, L5 |
 | Implementation skills preloaded with `skills:` (preload doesn't need the Skill tool) | `skills:` | S1 |
 | Description says when to delegate and when not | `description` | S1 |
 | Returns questions instead of asking (no AskUserQuestion in subagents); no spec → ask | Step 0 | S1, R |
@@ -232,7 +235,7 @@ Documentation: [D1] [Diátaxis — start here](https://diataxis.fr/start-here/) 
 | Provenance tags `[reused]` / `[deterministic]` / `[new: n LLM calls]` | Phase 2 step 4, `specs/README.md` | L5 |
 | Never sets `approved`; assumptions and invented UX improvements go to the user | Hard rules | team choice (no source) |
 | What, not how: workflows, module interactions and contracts allowed; no implementation detail | Hard rules | R (`specs/README.md`), team choice |
-| Write scope by prompt, not by hook (accepted risk); read-only Bash enforced by `guard.mjs readonly-bash`, since it reads untrusted design sources | Hard rules, `hooks` | team choice, S1, H1 |
+| Write scope by prompt, not by hook (accepted risk); read-only Bash (`readonly-bash`) and researcher-only `Agent` (`agent-researcher`) enforced by hooks, since it reads untrusted design sources — and researcher's own Bash is guarded (`research-bash`), so delegation can't escape the guard | Hard rules, `hooks` | team choice, S1, H1 |
 | Design review checklist (states, failures, ownership, MCP parity, i18n/a11y) | *Design review checklist* | team synthesis (no source) |
 
 Requirements: [E1] [EARS — Easy Approach to Requirements Syntax](https://www.researchgate.net/profile/Alistair_Mavin/publication/224079416_Easy_approach_to_requirements_syntax_EARS/links/568ce3bf08aeb488ea311990/Easy-approach-to-requirements-syntax-EARS.pdf)
@@ -243,7 +246,7 @@ categories, `[NEEDS CLARIFICATION]`, provenance tags, task → AC mapping, workf
 Models: `architecture-reviewer` and `plan-verifier` run on Sonnet to keep long pipeline runs within
 budget (L5); compare with `workflow-retro` before moving them back.
 
-Not source-backed (team choices): model per agent, 3 retries on a red check, stacked-PR slicing,
+Not source-backed (team choices): model per agent (except the L5 budget note: architecture-reviewer and plan-verifier on Sonnet), 3 retries on a red check, stacked-PR slicing,
 the `guard.mjs` allowlist.
 
 ## Adding an agent

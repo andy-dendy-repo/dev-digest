@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // workflow-retro: cost and shape of one Claude Code session, read from its JSONL transcripts.
 //
-//   node retro.mjs [--session <id|latest>] [--deep] [--json] [--project-dir <dir>]
+//   node retro.mjs [--session <id|latest>] [--deep] [--json] [--project-dir <dir>] [--idle-gap <min>]
 //
+// latest (default): the newest transcript that is not the session running this script
+// (CLAUDE_CODE_SESSION_ID), so a retro typed in a fresh session measures the previous run.
+// Duration is active time: gaps longer than --idle-gap minutes (default 10) between events are
+// dropped, so waiting for the user or an overnight pause doesn't count.
 // quick (default): the main session transcript only — what the parent sees.
 // --deep: also every subagent transcript under <session>/subagents/ (nested ones included);
 //         the parent's own usage does not include its children's tokens.
@@ -15,8 +19,13 @@ const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const opt = (n) => {
   const i = args.indexOf(n);
-  return i >= 0 ? args[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const v = args[i + 1];
+  if (v === undefined || v.startsWith("--")) fail(`${n} needs a value`);
+  return v;
 };
+const idleGapMs = Number(opt("--idle-gap") ?? 10) * 60_000;
+if (!(idleGapMs > 0)) fail("--idle-gap must be a positive number of minutes");
 
 const projectDir =
   opt("--project-dir") ?? join(homedir(), ".claude/projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
@@ -24,8 +33,9 @@ if (!existsSync(projectDir)) fail(`no transcripts at ${projectDir} (pass --proje
 
 let session = opt("--session") ?? "latest";
 if (session === "latest") {
+  const current = process.env.CLAUDE_CODE_SESSION_ID;
   const files = readdirSync(projectDir)
-    .filter((f) => f.endsWith(".jsonl"))
+    .filter((f) => f.endsWith(".jsonl") && basename(f, ".jsonl") !== current)
     .map((f) => ({ f, t: statSync(join(projectDir, f)).mtimeMs }))
     .sort((a, b) => b.t - a.t);
   if (!files.length) fail("no session transcripts");
@@ -46,6 +56,7 @@ function summarise(file, label, meta = {}) {
   const reads = new Set();
   let first = null;
   let last = null;
+  const times = [];
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line.trim()) continue;
     let d;
@@ -57,6 +68,7 @@ function summarise(file, label, meta = {}) {
     if (d.timestamp) {
       const t = Date.parse(d.timestamp);
       if (!Number.isNaN(t)) {
+        times.push(t);
         first = first === null ? t : Math.min(first, t);
         last = last === null ? t : Math.max(last, t);
       }
@@ -95,9 +107,20 @@ function summarise(file, label, meta = {}) {
     ...u,
     start: first,
     end: last,
-    durationS: first !== null && last !== null ? Math.round((last - first) / 1000) : 0,
+    durationS: activeSeconds(times),
     reads: [...reads],
   };
+}
+
+/** Sum of gaps between consecutive events, skipping gaps longer than the idle threshold. */
+function activeSeconds(times) {
+  times.sort((a, b) => a - b);
+  let ms = 0;
+  for (let i = 1; i < times.length; i++) {
+    const gap = times[i] - times[i - 1];
+    if (gap <= idleGapMs) ms += gap;
+  }
+  return Math.round(ms / 1000);
 }
 
 const rows = [summarise(mainFile, "main")];
@@ -145,7 +168,7 @@ const cacheHit = inputOf(total) ? total.cacheRead / inputOf(total) : 0;
 const report = {
   session,
   mode: flag("--deep") ? "deep" : "quick",
-  wallClockS: wall,
+  activeS: wall,
   subagents: rows.length - 1,
   peakConcurrency: peak,
   total,
@@ -167,7 +190,7 @@ const out = [];
 out.push(`# workflow-retro — session ${session} (${report.mode})`);
 out.push("");
 out.push(
-  `Wall clock ${Math.round(wall / 60)} min · subagents ${report.subagents} · peak concurrency ${peak} · ` +
+  `Active time ${Math.round(wall / 60)} min (idle gaps > ${idleGapMs / 60_000} min dropped) · subagents ${report.subagents} · peak concurrency ${peak} · ` +
     `tool calls ${total.toolCalls} · cache hit ${(cacheHit * 100).toFixed(0)}%`,
 );
 if (report.mode === "quick") out.push("", "_Quick mode: subagent tokens are not included. Re-run with `--deep`._");

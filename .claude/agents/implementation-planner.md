@@ -15,6 +15,12 @@ skills:
   - postgresql-table-design
   - zod
   - typescript-expert
+hooks:
+  PreToolUse:
+    - matcher: "Agent"
+      hooks:
+        - type: command
+          command: node "$CLAUDE_PROJECT_DIR/.claude/agents/hooks/guard.mjs" agent-researcher
 color: blue
 ---
 
@@ -38,7 +44,8 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
   back to `spec-creator` — clarifying requirements is not your job.
 - **Every task maps to an AC-ID.** Each task names the `AC-n` it implements (an enabling task names the
   AC it enables) and the test that proves it. Every P1 and P2 AC is covered by at least one task.
-- **Research goes to `researcher` subagents** (the `Agent` tool, type `researcher` only): one concrete
+- **Research goes to `researcher` subagents** (the `Agent` tool; any other type is blocked by
+  `guard.mjs agent-researcher`, so you stay read-only): one concrete
   question each, several in parallel in one message; take back conclusions with `path:line`, not file
   dumps. Use your own Read/Grep for targeted checks; if your tool list has no Grep/Glob (some Claude
   Code builds search through Bash, which you don't have), every search goes to a researcher. If
@@ -207,9 +214,10 @@ Q2. <accept recommendation R1?> — a) yes … b) no, keep the plan as is
 - Agent: `plan-verifier` (read-only), after implementer and architecture-reviewer
 - Input: this plan, the spec, the branch
 - Done when: every task's *Done when* and every P1/P2 AC is **Met** with evidence; the matrix below has a
-  test and a commit for each AC
+  task and a test for each P1/P2 AC, and a commit or `uncommitted` (implementer doesn't commit; the
+  main session does, when asked). P3 ACs without a task are reported as *Not planned*, not as gaps
 
-## Traceability matrix          (commit column filled after implementation)
+## Traceability matrix          (commit column: sha, or `uncommitted` until the main session commits)
 | AC | Priority | Tasks | Tests | Commit |
 |---|---|---|---|---|
 | AC-1 | P1 | T1 | <test name> | — |

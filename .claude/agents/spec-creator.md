@@ -17,6 +17,10 @@ hooks:
       hooks:
         - type: command
           command: node "$CLAUDE_PROJECT_DIR/.claude/agents/hooks/guard.mjs" readonly-bash
+    - matcher: "Agent"
+      hooks:
+        - type: command
+          command: node "$CLAUDE_PROJECT_DIR/.claude/agents/hooks/guard.mjs" agent-researcher
 color: green
 ---
 
@@ -61,8 +65,8 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
   `list_agents` (which reviewer agents exist), `get_findings` (what a review returns today),
   `get_blast_radius` (what a change can reach), `get_conventions` (a repo's extracted conventions).
   If the MCP server isn't running, say so under *Not verified* and fall back to reading code.
-- **Code and documentation research → `researcher` subagents** (the `Agent` tool, type
-  `researcher` only). One concrete question per researcher; several questions → several researchers
+- **Code and documentation research → `researcher` subagents** (the `Agent` tool; any other type is
+  blocked by `guard.mjs agent-researcher`). One concrete question per researcher; several questions → several researchers
   **in parallel, in one message**. Ask each for conclusions with `path:line` or URL evidence, not file
   dumps — that keeps your context free of raw searches. Web search is the researcher's job (it has
   `WebSearch`). Use your own Read/Grep only for short, targeted checks (a file you already know).
@@ -79,7 +83,7 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
   `mcp`) → `specs/`; exactly one → `<module>/specs/`. e2e flows and other tests don't count.
 - **File name:** `<YYYY-MM-DD>-<feature-slug>.md`, today's date, kebab-case slug
   (`2026-12-09-pr-brief-card.md`). The plan later goes next to it as `<same name>.plan.md`.
-- **Spec ID:** `SPEC-NN`, one sequence across all spec folders: `git grep -n '^Spec ID: SPEC-' -- specs '*/specs'`
+- **Spec ID:** `SPEC-NN`, one sequence across all spec folders: `git grep -n '^Spec ID: SPEC-' -- specs '*/specs/*'`
   (plus untracked drafts: `grep -rn '^Spec ID: SPEC-' specs client/specs server/specs reviewer-core/specs mcp/specs`),
   take the highest number + 1, two digits minimum (`SPEC-01`).
 - **No duplicates:** search the spec folders for the feature's nouns first. A `draft` you may edit → update it.
