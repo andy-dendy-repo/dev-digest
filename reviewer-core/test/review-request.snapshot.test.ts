@@ -23,7 +23,10 @@ describe('review request without intent (byte-identical guard)', () => {
       system: 'AGENT-SYSTEM-PROMPT',
       skills: ['### skill-a\n> do a\n\nbody a', '### skill-b\n> do b\n\nbody b'],
       memory: ['memory one', 'memory two'],
-      specs: ['spec chunk one', 'spec chunk two'],
+      specs: [
+        { path: 'docs/one.md', text: 'spec chunk one' },
+        { path: 'docs/two.md', text: 'spec chunk two' },
+      ],
       callers: 'callerFn() calls changedFn()',
       repoMap: 'src/a.ts: export function changedFn(): void',
       prDescription: 'This PR fixes the thing.',

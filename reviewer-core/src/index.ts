@@ -18,6 +18,8 @@ export {
   formatSkillBlock,
   formatIntentBlock,
   INTENT_USAGE_RULES,
+  PROJECT_CONTEXT_RULES,
+  type ProjectContextDoc,
   type ReviewIntent,
   type SkillBlockInput,
   type PromptParts,

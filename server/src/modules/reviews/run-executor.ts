@@ -1,8 +1,9 @@
-import type { Agent, IntentSourceKind, PromptAssembly, Provider, Review, RunTrace, Skill, UnifiedDiff } from '@devdigest/shared';
+import type { Agent, PromptAssembly, Provider, Review, RunTrace, Skill, UnifiedDiff } from '@devdigest/shared';
 import { reviewPullRequest, countBlockers, formatSkillBlock, type ReviewIntent } from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
 import { PersistenceError } from '../../platform/errors.js';
 import type { ReviewPull, ReviewRepoRef } from './domain.js';
+import type { ResolvedProjectContext } from '../project-context/ports.js';
 import type { Logger, Persisted, ReviewRunExecutorDeps, RunExecutor, RunJob } from './ports.js';
 import { EMPTY_DIFF_ERROR, REVIEW_STRATEGY } from './constants.js';
 import { ageText, taskLine } from './helpers.js';
@@ -18,10 +19,7 @@ export class RunCancelledError extends Error {
 export type { Logger } from './ports.js';
 
 /** The PR intent resolved once per `executeRuns` and shared by every agent run. */
-type ResolvedIntent = { intent?: ReviewIntent; specsRead: string[] };
-
-/** Source kinds that are documents (plans/specs), as opposed to issues. */
-const DOC_KINDS: ReadonlySet<IntentSourceKind> = new Set<IntentSourceKind>(['repo_doc', 'changed_doc', 'github_doc', 'gist', 'web_doc']);
+type ResolvedIntent = { intent?: ReviewIntent };
 
 // A reduced "Review per file" — same schema as Review (the model returns a small
 // Review per file; we merge findings + take the worst verdict / mean score).
@@ -207,6 +205,10 @@ export class ReviewRunExecutor implements RunExecutor {
       // so it is absent from the prompt, the trace and this log.
       const skills = await this.loadSkills(agent, runLog);
 
+      // SPEC-01 — the agent's project-context documents (own + skill-attached),
+      // read from this PR's repository. Best-effort: never fails the run.
+      const projectContext = await this.resolveProjectContext(workspaceId, pull, agent, runLog);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -230,6 +232,9 @@ export class ReviewRunExecutor implements RunExecutor {
         // M3 — derived PR intent; without it the request and the filter are unchanged.
         ...(resolvedIntent.intent ? { intent: resolvedIntent.intent } : {}),
         ...(skills.blocks.length > 0 ? { skills: skills.blocks } : {}),
+        ...(projectContext.docs.length > 0
+          ? { specs: projectContext.docs.map((d) => ({ path: d.path, text: d.text })) }
+          : {}),
         task,
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
@@ -244,7 +249,7 @@ export class ReviewRunExecutor implements RunExecutor {
       runLog.info(`Usage: ${tokensIn}→${tokensOut} tokens · ${costText}`);
 
       const keptFindings = outcome.review.findings;
-      const assembly = this.withTokens(outcome.assembly, skills.detail);
+      const assembly = this.withTokens(outcome.assembly, skills.detail, projectContext);
       logger?.info(
         {
           runId,
@@ -331,7 +336,8 @@ export class ReviewRunExecutor implements RunExecutor {
           })),
           raw_output: outcome.raw,
           memory_pulled: [],
-          specs_read: resolvedIntent.specsRead,
+          specs_read: projectContext.docs.map((d) => d.path),
+          ...(projectContext.skipped.length > 0 ? { specs_skipped: projectContext.skipped } : {}),
           // Persisted log = the run's FULL event buffer (incl. shared pre-work:
           // diff load + intent), not just events recorded inside this method.
           log: runLog.logFor(runId),
@@ -387,7 +393,7 @@ export class ReviewRunExecutor implements RunExecutor {
     runLog: RunLogger,
     logger?: Logger,
   ): Promise<ResolvedIntent> {
-    const none: ResolvedIntent = { specsRead: [] };
+    const none: ResolvedIntent = {};
     try {
       const res = await runLog.step(
         'Resolving PR intent',
@@ -408,10 +414,7 @@ export class ReviewRunExecutor implements RunExecutor {
             ? `Intent: stale (derived for ${record.head_sha.slice(0, 7)}, ${ageText(record.derived_at)})`
             : `Intent: stored (confidence ${record.confidence}, ${sources} source${sources === 1 ? '' : 's'}, ${missing} missing)`,
       );
-      const specsRead = record.sources
-        .filter((s) => DOC_KINDS.has(s.kind) && s.status !== 'unavailable')
-        .map((s) => s.ref);
-      return { intent, specsRead };
+      return { intent };
     } catch {
       // `step` already logged the failure with its message.
       runLog.info('Intent unavailable — reviewing without intent and scope filter');
@@ -534,6 +537,7 @@ export class ReviewRunExecutor implements RunExecutor {
   private withTokens(
     assembly: PromptAssembly,
     skillsDetail: NonNullable<PromptAssembly['skills_detail']>,
+    projectContext: ResolvedProjectContext,
   ): PromptAssembly {
     const slots = ['system', 'skills', 'memory', 'specs', 'callers', 'repo_map', 'pr_description', 'intent', 'user'] as const;
     const sectionTokens: Record<string, number> = {};
@@ -545,7 +549,41 @@ export class ReviewRunExecutor implements RunExecutor {
       ...assembly,
       section_tokens: sectionTokens,
       ...(skillsDetail.length > 0 ? { skills_detail: skillsDetail } : {}),
+      ...(projectContext.docs.length > 0
+        ? {
+            specs_detail: projectContext.docs.map((d) => ({
+              path: d.path,
+              tokens: d.tokens,
+              from: d.from,
+              ...(d.skillName ? { skill_name: d.skillName } : {}),
+            })),
+          }
+        : {}),
     };
+  }
+
+  /**
+   * Resolve + log the agent's project-context documents. A resolver failure is
+   * logged and the run continues without context (never fails the review).
+   */
+  private async resolveProjectContext(
+    workspaceId: string,
+    pull: ReviewPull,
+    agent: Agent,
+    runLog: RunLogger,
+  ): Promise<ResolvedProjectContext> {
+    try {
+      const ctx = await this.deps.projectContext.forRun(workspaceId, pull.repoId, agent.id);
+      for (const s of ctx.skipped) runLog.info(`Project context: skipped ${s.path} (${s.reason})`);
+      if (ctx.docs.length > 0) {
+        const tokens = ctx.docs.reduce((sum, d) => sum + d.tokens, 0);
+        runLog.info(`Project context: ${ctx.docs.length} document(s), ${tokens} tok`);
+      }
+      return ctx;
+    } catch (err) {
+      runLog.info(`Project context unavailable — reviewing without it (${(err as Error).message})`);
+      return { docs: [], skipped: [] };
+    }
   }
 
   /**

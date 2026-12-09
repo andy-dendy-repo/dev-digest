@@ -16,6 +16,7 @@ import type { AgentsPort } from '../agents/ports.js';
 import type { SkillsPort } from '../skills/ports.js';
 import type { RepoIntel } from '../repo-intel/types.js';
 import type { IntentPort } from '../intent/ports.js';
+import type { ResolvedProjectContext } from '../project-context/ports.js';
 import type { NewAgentRun, PrFilePatch, ReviewPull, ReviewRepoRef } from './domain.js';
 
 /**
@@ -176,6 +177,11 @@ export interface DiffLoaderDeps {
   pulls: Pick<PullLookupPort, 'getPrFiles'>;
 }
 
+/** What the executor needs from project context: the documents one agent run injects. */
+export interface ProjectContextReadPort {
+  forRun(workspaceId: string, repoId: string, agentId: string): Promise<ResolvedProjectContext>;
+}
+
 export interface ReviewRunExecutorDeps {
   /** Failure/cancel writes (outside the unit of work). */
   runs: Pick<RunsPort, 'completeAgentRun' | 'saveRunTrace'>;
@@ -189,6 +195,8 @@ export interface ReviewRunExecutorDeps {
   skills: SkillsReadPort;
   /** The PR's derived intent (M3); the executor only ever asks for the review's intent. */
   intent: Pick<IntentPort, 'forReview'>;
+  /** The agent's project-context documents, resolved once per agent run (SPEC-01). */
+  projectContext: ProjectContextReadPort;
   /** Token counter (cl100k) for the trace's per-section / per-skill tokens. */
   countTokens: (text: string) => number;
 }
