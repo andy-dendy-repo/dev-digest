@@ -81,7 +81,12 @@ describe("ProjectContextView", () => {
   it("covers loading, error with retry, empty, cloning and the cap notice", async () => {
     h.state = { data: undefined, isLoading: true, isError: false, isFetching: true };
     const first = renderWithProviders(<ProjectContextView repoId="r1" />);
-    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    // Skeletons have no role; the busy wrapper holds a list pane and a preview pane.
+    const busy = document.querySelector('[aria-busy="true"]')!;
+    expect(busy).not.toBeNull();
+    const [listPane, previewPane] = Array.from(busy.children);
+    expect(listPane!.querySelectorAll(".skeleton")).toHaveLength(6);
+    expect(previewPane).toHaveClass("skeleton");
     first.unmount();
 
     h.state = { data: undefined, isLoading: false, isError: true, isFetching: false };

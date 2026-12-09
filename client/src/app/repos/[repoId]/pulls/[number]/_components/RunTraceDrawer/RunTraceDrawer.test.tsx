@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { screen, cleanup } from "@testing-library/react";
+import { screen, cleanup, within } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import type { RunTrace } from "@devdigest/shared";
 
@@ -105,6 +105,48 @@ describe("A5 Run Trace drawer (smoke)", () => {
     expect(screen.queryByText(/AUTH RULES TEXT/)).not.toBeInTheDocument();
     await user.click(screen.getByText("Project context — attached specs (untrusted)"));
     expect(screen.getByText(/AUTH RULES TEXT/)).toBeInTheDocument();
+  });
+
+  it("offers copy and full-screen on the specs section, and the full-screen view shows the specs text (AC-54)", async () => {
+    h.trace = {
+      ...BASE,
+      prompt_assembly: { ...BASE.prompt_assembly, specs: "<untrusted>AUTH RULES TEXT</untrusted>" },
+    };
+    const { user } = renderDrawer();
+    await user.click(screen.getByText("Prompt assembly"));
+
+    const head = screen.getByText("Project context — attached specs (untrusted)").parentElement!;
+    expect(within(head).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    await user.click(within(head).getByRole("button", { name: "Open fullscreen" }));
+    // The drawer is a dialog too; the full-screen modal is the one opened last.
+    const dialogs = await screen.findAllByRole("dialog");
+    expect(dialogs).toHaveLength(2);
+    expect(dialogs[1]).toHaveTextContent("AUTH RULES TEXT");
+  });
+
+  it("shows the section_tokens.specs total in the header while rows show their own tokens (AC-56)", async () => {
+    h.trace = {
+      ...BASE,
+      specs_read: ["specs/auth.md", "docs/api.md"],
+      prompt_assembly: {
+        ...BASE.prompt_assembly,
+        specs: "<untrusted>AUTH RULES TEXT</untrusted>",
+        section_tokens: { ...BASE.prompt_assembly.section_tokens, specs: 55 },
+        specs_detail: [
+          { path: "specs/auth.md", tokens: 40, from: "agent" },
+          { path: "docs/api.md", tokens: 30, from: "agent" },
+        ],
+      },
+    };
+    const { user } = renderDrawer();
+    await user.click(screen.getByText("Prompt assembly"));
+
+    const head = screen.getByText("Project context — attached specs (untrusted)").parentElement!;
+    expect(within(head).getByText("55 tok")).toBeInTheDocument();
+    expect(within(head).queryByText("70 tok")).not.toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "Project context documents in this prompt" });
+    expect(list).toHaveTextContent("specs/auth.md · 40 tok");
+    expect(list).toHaveTextContent("docs/api.md · 30 tok");
   });
 
   it("renders an older trace without specs_detail or specs_skipped as before", async () => {

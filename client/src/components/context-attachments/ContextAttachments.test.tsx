@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ProjectContextDocument, ProjectContextListing } from "@devdigest/shared";
 import { renderWithProviders } from "@/test/render";
 import { ContextAttachments } from "./ContextAttachments";
@@ -105,6 +105,37 @@ describe("ContextAttachments", () => {
     expect(screen.getByRole("button", { name: "Reorder docs/b.md" })).toBeDisabled();
     await user.type(screen.getByRole("textbox", { name: "Filter documents…" }), "zzz");
     expect(screen.getByText("No documents match the filter.")).toBeInTheDocument();
+  });
+
+  it("ignores Alt+Arrow reordering while a filter is active (AC-26)", async () => {
+    h.saved = ["specs/a.md", "docs/b.md"];
+    const { user } = renderWithProviders(<ContextAttachments kind="agent" ownerId="a1" />);
+    await screen.findByText("2 of 3 attached");
+
+    await user.type(screen.getByRole("textbox", { name: "Filter documents…" }), "docs");
+    const handle = screen.getByRole("button", { name: "Reorder docs/b.md" });
+    expect(handle).toBeDisabled();
+
+    // A disabled button never receives focus, so a real key press cannot reach it;
+    // dispatch the keydown directly to prove the handler itself refuses to reorder.
+    fireEvent.keyDown(handle, { key: "ArrowUp", altKey: true });
+
+    expect(h.puts).toEqual([]);
+    expect(h.saved).toEqual(["specs/a.md", "docs/b.md"]);
+
+    // Dropping a row onto another while filtering is refused too (".md" keeps every row visible).
+    await user.clear(screen.getByRole("textbox", { name: "Filter documents…" }));
+    await user.type(screen.getByRole("textbox", { name: "Filter documents…" }), ".md");
+    const [first, second] = screen.getAllByRole("checkbox").map((c) => c.closest("li")!);
+    fireEvent.dragStart(second!);
+    fireEvent.dragOver(first!);
+    fireEvent.drop(first!);
+    expect(h.puts).toEqual([]);
+
+    // Clearing the filter makes the same gesture work again.
+    await user.clear(screen.getByRole("textbox", { name: "Filter documents…" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reorder docs/b.md" }), { key: "ArrowUp", altKey: true });
+    await waitFor(() => expect(h.saved).toEqual(["docs/b.md", "specs/a.md"]));
   });
 
   it("shows a missing attached row in its position, and clearing it saves without it", async () => {
