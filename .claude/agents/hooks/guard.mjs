@@ -2,8 +2,10 @@
 // PreToolUse hook for the project subagents (wired in their frontmatter `hooks:`; runs only while
 // that subagent is active). Usage: node guard.mjs <profile>
 //
-//   readonly-bash  (Bash)        architecture-reviewer, plan-verifier: read/check commands only
+//   readonly-bash  (Bash)        architecture-reviewer, plan-verifier, spec-creator: read/check commands only
+//   research-bash  (Bash)        researcher: readonly-bash + cat/wc/head/tail + read-only gh
 //   test-bash      (Bash)        test-writer: readonly-bash + mutate.mjs
+//   agent-researcher (Agent)     spec-creator, implementation-planner: may spawn only `researcher`
 //   test-paths     (Edit|Write)  test-writer: test files only
 //   doc-paths      (Edit|Write)  doc-writer: docs folders only, never docs/agent-prompts/
 //
@@ -94,6 +96,58 @@ const FORBIDDEN_FLAG_PREFIXES = [
 ];
 const FORBIDDEN_FLAGS = new Set(["-u", "-w", "-c", "-b", "-o", "html"]);
 const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "merge-base", "rev-parse"]);
+
+// grep / git grep: only these flags (git grep -O / --open-files-in-pager and textconv would run programs;
+// git accepts abbreviated long options, so long flags must match exactly).
+const GREP_SHORT = new Set("nrRliLEFwcvhHIsqoxz".split(""));
+const GREP_LONG = new Set([
+  "--line-number", "--recursive", "--ignore-case", "--files-with-matches", "--files-without-match",
+  "--extended-regexp", "--fixed-strings", "--word-regexp", "--count", "--invert-match", "--no-filename",
+  "--with-filename", "--quiet", "--only-matching", "--line-regexp", "--untracked", "--cached", "--heading",
+  "--break", "--full-name", "--no-color", "--color=never",
+]);
+const GREP_VALUE_LONG = ["--include=", "--exclude=", "--exclude-dir=", "--max-count=", "--context=", "--before-context=", "--after-context="];
+
+/** Returns null when the grep / git grep arguments use only read-only flags, else a reason. */
+export function checkGrepArgs(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") return null; // the rest are paths
+    if (!a.startsWith("-") || a === "-") continue; // pattern or path
+    if (a === "-e") {
+      i++; // the next token is the pattern, even if it starts with "-"
+      continue;
+    }
+    if (/^-[ABCm]\d+$/.test(a)) continue;
+    if (/^-[ABCm]$/.test(a)) {
+      if (!/^\d+$/.test(args[i + 1] ?? "")) return `"${a}" needs a number`;
+      i++;
+      continue;
+    }
+    if (a.startsWith("--")) {
+      if (GREP_LONG.has(a) || GREP_VALUE_LONG.some((p) => a.startsWith(p) && a.length > p.length)) continue;
+      return `grep flag "${a}" is not allowed (long flags must be spelled out in full)`;
+    }
+    const m = a.match(/^-([A-Za-z]*?)((?:[ABCm]\d+)?)$/); // e.g. -rnw, -nC2
+    const bad = m ? [...m[1]].find((c) => !GREP_SHORT.has(c)) : a;
+    if (bad) return `grep flag "${m ? `-${bad}` : a}" (in "${a}") is not allowed`;
+  }
+  return null;
+}
+
+const GH_READ_VERBS = new Set(["view", "list", "diff", "checks", "status"]);
+const GH_API_FORBIDDEN = ["-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"];
+
+/** researcher only: read-only gh. */
+function checkGh(argv) {
+  const [, noun, verb] = argv;
+  if (argv.some((a) => a === "--web" || a === "-w" || a.startsWith("--web="))) return "gh --web opens a browser";
+  if (noun === "api") {
+    const bad = argv.find((a) => GH_API_FORBIDDEN.some((f) => a === f || a.startsWith(`${f}=`) || (f.length === 2 && a.startsWith(f))));
+    return bad ? `gh api "${bad}" can send data or change the method; only GET reads are allowed` : null;
+  }
+  return GH_READ_VERBS.has(verb) ? null : `gh ${noun ?? ""} ${verb ?? ""} is not a read-only command (view, list, diff, checks, status, api GET)`;
+}
 const ALLOWED_ENV = new Set(["TESTCONTAINERS_RYUK_DISABLED=true"]);
 
 const depcruiseCache = new Map();
@@ -108,13 +162,14 @@ function depcruiseTokens(root) {
 }
 
 const ALLOWED_SUMMARY =
-  "git status|diff|log|show|blame|ls-files|merge-base|rev-parse · ls · the onion-layer depcruise command from skill-map (in server/) · " +
+  "git status|diff|log|show|blame|ls-files|merge-base|rev-parse · grep / git grep (read-only flags, long ones spelled out) · ls · " +
+  "researcher also: cat · wc · head · tail (no -f) · gh <noun> view|list|diff|checks|status · gh api (GET only) · the onion-layer depcruise command from skill-map (in server/) · " +
   "pnpm typecheck|lint|test · pnpm exec tsc --noEmit … · pnpm exec vitest run … · npm run typecheck|test · npm test · " +
   "diff -r server/src/vendor/shared client/src/vendor/shared · docker info · optional `cd <module> && ` prefix and " +
   "TESTCONTAINERS_RYUK_DISABLED=true. No pipes, redirects, `;`, `$`, backticks, --fix, -u, installs.";
 
 /** Returns null when argv (already tokenized, run in ROOT/<module>) is an allowed read/check command, else a reason. */
-export function checkArgv(argv, { module = "", root = ROOT } = {}) {
+export function checkArgv(argv, { module = "", root = ROOT, research = false } = {}) {
   argv = [...argv];
   while (argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[0])) {
     const env = argv.shift();
@@ -126,6 +181,14 @@ export function checkArgv(argv, { module = "", root = ROOT } = {}) {
   const [cmd, a1, a2] = argv;
 
   if (cmd === "ls") return null;
+  // Search: this Claude Code build may ship without Grep/Glob tools, so agents search through Bash.
+  if (cmd === "grep") return checkGrepArgs(argv.slice(1));
+  if (cmd === "git" && a1 === "grep") return checkGrepArgs(argv.slice(2));
+  if (research) {
+    if (["cat", "wc", "head"].includes(cmd)) return bad ? `flag "${bad}" is not allowed` : null;
+    if (cmd === "tail") return argv.some((a) => /^-[^-]*[fF]/.test(a) || a.startsWith("--follow")) ? "tail -f never ends" : null;
+    if (cmd === "gh") return checkGh(argv);
+  }
   if (cmd === "docker") return argv.length === 2 && a1 === "info" ? null : "only `docker info`";
   if (cmd === "diff")
     return module === "" && argv.join(" ") === "diff -r server/src/vendor/shared client/src/vendor/shared"
@@ -160,7 +223,7 @@ function moduleOf(dir, root) {
 
 /** Returns null when the Bash command is allowed for the profile, else a reason. */
 export function checkBash(command, { profile, cwd = ROOT, root = rootFor(cwd) } = {}) {
-  if (profile !== "readonly-bash" && profile !== "test-bash") return `unknown profile "${profile}"`;
+  if (!["readonly-bash", "test-bash", "research-bash"].includes(profile)) return `unknown profile "${profile}"`;
   if (typeof command !== "string" || !command.trim()) return "empty command";
   const t = tokenize(command);
   if (t.error) return t.error;
@@ -180,7 +243,7 @@ export function checkBash(command, { profile, cwd = ROOT, root = rootFor(cwd) } 
   if (profile === "test-bash" && tokens[0] === "node" && tokens[1] && resolve(dir, tokens[1]) === resolve(root, ".claude/agents/hooks/mutate.mjs"))
     return null; // mutate.mjs validates its own file and test command (it imports checkArgv)
 
-  return checkArgv(tokens, { module, root });
+  return checkArgv(tokens, { module, root, research: profile === "research-bash" });
 }
 
 // ---------- write-scope globs ----------
@@ -232,6 +295,15 @@ export function checkPath(filePath, profile, { root } = {}) {
   return ok ? null : `${rel} is outside this agent's write scope (${p.include.join(", ")}${p.exclude.length ? `; not ${p.exclude.join(", ")}` : ""})`;
 }
 
+// ---------- Agent tool: researcher only ----------
+/** `Agent(type)` lists are ignored in subagents, so the allowed type is enforced here. */
+export function checkAgent(toolInput) {
+  const type = toolInput?.subagent_type;
+  return type === "researcher"
+    ? null
+    : `this agent may spawn only \`researcher\` subagents (got "${type ?? "general-purpose (no type)"}"). Ask the main session for anything else.`;
+}
+
 // ---------- hook entry point ----------
 function main() {
   const profile = process.argv[2];
@@ -246,7 +318,10 @@ function main() {
     block("could not read the hook payload");
   }
   try {
-    if (profile in PATH_PROFILES) {
+    if (profile === "agent-researcher") {
+      const reason = checkAgent(input?.tool_input);
+      if (reason) block(reason);
+    } else if (profile in PATH_PROFILES) {
       const reason = checkPath(input?.tool_input?.file_path ?? input?.tool_input?.notebook_path, profile);
       if (reason) block(`${reason}. Report what you need written instead of working around this.`);
     } else {

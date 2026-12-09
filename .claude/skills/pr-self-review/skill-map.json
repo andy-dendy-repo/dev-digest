@@ -12,7 +12,7 @@
     "server/src/db/migrations/meta/**",
     "**/*.{png,jpg,jpeg,gif,svg,ico,webp}"
   ],
-  "excluded": ["engineering-insights", "mermaid-diagram", "pr-self-review"],
+  "excluded": ["engineering-insights", "mermaid-diagram", "pr-self-review", "workflow-retro"],
   "skills": {
     "frontend-ui-architecture": {
       "area": "ui",

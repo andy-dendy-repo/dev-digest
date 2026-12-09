@@ -7,29 +7,40 @@ Agent files are loaded at session start: after adding or editing one here, resta
 
 ## Flow
 ```
-spec (specs/<name>.md)
-  → planner                → Development Plan → saved by the main session as specs/<name>.plan.md, approved by you
-  → [test-writer]          → optional: failing tests first for [TDD] steps (otherwise implementer writes them)
-  → implementer            → code + tests + Implementation Report   (one step range / PR slice at a time)
-  → plan-verifier          → requirement-by-requirement table: Met / Partial / Not met / Not verifiable
-      ↳ gaps → implementer; missing or weak tests → test-writer
+idea / design sources
+  → spec-creator           → six clarification categories · live state via devdigest-mcp · ║ researcher × N
+                           → phase 1: blocking questions only (nothing written) → you answer
+                           → phase 2: spec draft (specs/ or <module>/specs/<date>-<feature>.md), unknowns as [NEEDS CLARIFICATION]
+                           → you answer (main session relays, spec-creator folds answers in) → you review and set Status: approved
+  → implementation-planner → ║ researcher × N → plan: tasks T<n> → AC-n → test, recommendations, execution modes
+                           → saved by the main session as <spec>.plan.md
+                           → the main session asks you: single-agent or multi-agent execution? → you approve the plan
+  → [test-writer]          → optional: failing tests first for [TDD] tasks, derived from the ACs (otherwise implementer writes them)
+  → implementer            → code + tests + Implementation Report   (one task range / PR slice at a time)
   → architecture-reviewer  → boundary findings with evidence   (security reviewer: not in this set yet)
+  → plan-verifier          → final plan task, read-only: every task and AC Met / Partial / Not met / Not verifiable,
+                             traceability matrix AC → task → test → commit
+      ↳ gaps → implementer; missing or weak tests → test-writer
   → doc-writer             → "how it works now" pages, ADRs, diagrams in docs/
   → pr-self-review skill → gh pr create (blocked by the gate until the verdict passes)
+  → workflow-retro skill   → manual: cost and shape of the run → actions + a row in docs/retros/ledger.md
 researcher — on demand at any step, for a concrete question about the repo or external sources
 ```
-Agents never talk to each other or to you directly: each returns its report to the main session,
-which relays questions and passes artifacts on.
+`║ researcher × N` — spec-creator and implementation-planner have the `Agent` tool and send each
+research question to its own `researcher` in parallel; they get conclusions with `path:line`, not raw
+searches. No other agent spawns agents. Agents never talk to you directly: each returns its report to
+the main session, which relays questions and passes artifacts on.
 
 ## Catalog
 | Agent | Responsibility | Model | Permissions | Input | Output |
 |---|---|---|---|---|---|
-| [researcher](researcher.md) | Answer one concrete question about the repo or external sources | sonnet | Read-only: Read, Grep, Glob, Bash (read-only by prompt), WebSearch, WebFetch. No Write/Edit/Skill/Agent | A concrete question | Research report: answer, findings + evidence, sources, **Not found** |
-| [planner](planner.md) | Turn a ready spec into a step-by-step Development Plan that respects modules, skills, INSIGHTS and architecture rules | opus | Strictly read-only: Read, Grep, Glob. No Bash/Write/Edit/Skill/Agent/web. Preloads the 10 implementation skills | `specs/<name>.md` or `<module>/specs/<name>.md` (+ module AGENTS.md / INSIGHTS.md) | Development Plan text, saved next to the spec as `<name>.plan.md` (Context · Decisions · Constraints · Insights applied · Skills check · PR slicing · Steps with Done-when · Verification · Out of scope · Risks · Wrap-up) |
-| [implementer](implementer.md) | Execute an approved plan in client/, server/, reviewer-core/, e2e/, docs/agent-prompts/; apply the skills for each file; run the module checks; self-check only against the plan | sonnet | Read, Grep, Glob, Edit, Write, Bash. No Skill/Agent/web. Preloads the 10 implementation skills | `<name>.plan.md` + step range | Code + tests, Implementation Report (Steps · Skills applied · Deviations · Checks with command/result · Tests added/changed · Not done · Handoff to reviewers · Insight candidates) |
+| [researcher](researcher.md) | Answer one concrete question about the repo or external sources | sonnet | Read-only: Read, Grep, Glob, Bash through `guard.mjs research-bash`, WebSearch, WebFetch. No Write/Edit/Skill/Agent | A concrete question | Research report: answer, findings + evidence, sources, **Not found** |
+| [spec-creator](spec-creator.md) | Write a feature spec (what and why, EARS ACs with AC-IDs) from an idea and the design sources you give; clarify along six categories; mark unknowns `[NEEDS CLARIFICATION]`; review the design for gaps, corner cases, module interactions and UX | opus | Read, Grep, Glob, Edit, Write, Bash, **Agent** (→ researcher), WebFetch, devdigest-mcp read tools (`get_findings`, `get_blast_radius`, `get_conventions`, `list_agents`; not `run_agent_on_pr`). **Writes one spec file — by prompt, no hook.** Bash through `guard.mjs readonly-bash`. Preloads 6 project-knowledge skills | A feature request + design sources (text, screenshots, existing `client/` pages) | Phase 1: Blocking questions. Phase 2: `specs/` or `<module>/specs/<YYYY-MM-DD>-<feature>.md` (`draft`) + report (Spec written · Needs clarification · UX proposals · Facts used · Not verified · Insight candidates) |
+| [implementation-planner](implementation-planner.md) | Turn an approved spec into an implementation plan (how and in what order) that respects modules, skills, INSIGHTS and architecture rules; every task → AC-ID → test; recommend better ways; lay out single- and multi-agent execution; final task is plan-verifier. Doesn't clarify requirements or write specs | opus | Read-only: Read, Grep, Glob, **Agent** (→ researcher). No Bash/Write/Edit/Skill/web. Preloads the 10 implementation skills | `specs/<name>.md` or `<module>/specs/<name>.md` with `Status: approved`, no `[NEEDS CLARIFICATION]` | Plan text, saved next to the spec as `<name>.plan.md` (Questions for the user · Recommendations · Context · Decisions · Constraints · Insights applied · Skills check · PR slicing · Execution mode · Tasks `T<n> → AC → test` with Done-when · Verify task · Traceability matrix · Verification · Out of scope · Risks · Wrap-up) |
+| [implementer](implementer.md) | Execute an approved plan in client/, server/, reviewer-core/, mcp/, e2e/, docs/agent-prompts/; apply the skills for each file; run the module checks; self-check only against the plan | sonnet | Read, Grep, Glob, Edit, Write, Bash. No Skill/Agent/web. Preloads the 10 implementation skills | `<name>.plan.md` + task range | Code + tests, Implementation Report (Steps · Skills applied · Deviations · Checks with command/result · Tests added/changed · Not done · Handoff to reviewers · Insight candidates) |
 | [test-writer](test-writer.md) | Write and run tests for client/, server/, reviewer-core/, e2e/ from the spec/plan; prove each new test can fail | sonnet | Read, Grep, Glob, Edit, Write, Bash. **Writes test files only** and Bash allowlist — both enforced by `guard.mjs` (`test-paths`, `test-bash`). No Skill/Agent/web. Preloads 4 testing-relevant skills | A plan step, plan-verifier gaps, or a file | Tests + report (Tests added · Checks · Mutation check · Red by design · Bugs found · Needs from implementer) |
-| [plan-verifier](plan-verifier.md) | Check finished code against every step, Done-when and spec acceptance criterion; no general advice | opus | **No write access, enforced:** Read, Grep, Glob, Bash through `guard.mjs readonly-bash`; Write/Edit disallowed. No skills | `<name>.plan.md` + step range (+ Implementation Report) | Verification table (ID · requirement · status · evidence) · Gaps · Weak tests · Unplanned changes · Checks run |
-| [architecture-reviewer](architecture-reviewer.md) | Check Onion ring boundaries (server/, reviewer-core/) and client folder/import direction; fitness functions first | opus | **No write access, enforced:** Read, Grep, Glob, Bash through `guard.mjs readonly-bash`; Write/Edit disallowed. Preloads onion-architecture, frontend-ui-architecture | A git range (+ plan for its hotspots) | Findings `[V\|S] id · severity · confidence` with Rule / Where / Evidence / Ring / Fix · Fitness functions · Pre-existing · Not checked |
+| [plan-verifier](plan-verifier.md) | Final plan task: check finished code against every task, Done-when and spec acceptance criterion, and the AC → task → test → commit matrix; no general advice | sonnet | **No write access, enforced:** Read, Grep, Glob, Bash through `guard.mjs readonly-bash`; Write/Edit disallowed. No skills | `<name>.plan.md` + task range (+ Implementation Report) | Verification table (ID · requirement · status · evidence) · Gaps · Weak tests · Unplanned changes · Checks run |
+| [architecture-reviewer](architecture-reviewer.md) | Check Onion ring boundaries (server/, reviewer-core/) and client folder/import direction; fitness functions first | sonnet | **No write access, enforced:** Read, Grep, Glob, Bash through `guard.mjs readonly-bash`; Write/Edit disallowed. Preloads onion-architecture, frontend-ui-architecture | A git range (+ plan for its hotspots) | Findings `[V\|S] id · severity · confidence` with Rule / Where / Evidence / Ring / Fix · Fitness functions · Pre-existing · Not checked |
 | [doc-writer](doc-writer.md) | Document implemented features; turn plans and other material into docs with Mermaid diagrams and ADRs in the right docs/ section | sonnet | Read, Grep, Glob, Edit, Write. **Writes docs folders only**, enforced by `guard.mjs doc-paths`. No Bash/Skill/Agent/web. Preloads mermaid-diagram | Plan / spec / PR / notes + the implemented code | Pages written · ADRs · Diagrams · Left in spec · Unverified · Suggested edits |
 
 All agents return `## Clarification needed` (max 3 questions) instead of working when the task is
@@ -37,20 +48,21 @@ vague; subagents cannot ask you themselves.
 
 ## Skills
 Each agent preloads skills via `skills:` in frontmatter (preloading doesn't need the Skill tool, and
-no agent has it). Globs in the prompts are copied from
+no agent has it in `tools:`, so none can load other skills mid-run). Globs in the prompts are copied from
 [`../skills/pr-self-review/skill-map.json`](../skills/pr-self-review/skill-map.json), the map
 pr-self-review reviews against; when they disagree, skill-map wins.
 
 | Agent | Preloaded | Why | Left out on purpose |
 |---|---|---|---|
-| planner, implementer | all ten implementation skills (~105 KB, ≈26k tokens per run) | the plan is written against the same rules the code is written to | `security`, workflows, `mermaid-diagram` |
+| implementation-planner, implementer | all ten implementation skills (~105 KB, ≈26k tokens per run) | the plan is written against the same rules the code is written to | `security`, workflows, `mermaid-diagram` |
 | test-writer | react-testing-library · frontend-ui-architecture · onion-architecture · fastify-best-practices | the skills skill-map routes to test files; `app.inject` route tests | typescript-expert, zod (skill-map excludes tests), drizzle (`.it` tests use `server/test/helpers/pg.ts`), security |
 | architecture-reviewer | onion-architecture · frontend-ui-architecture | where code lives and which way imports point, plus the layer-check rules | "how to write" skills, security |
 | plan-verifier | — | the plan and the spec are the only criteria; skills would pull it toward general advice | all |
 | doc-writer | mermaid-diagram | diagrams that render on GitHub | code skills |
 | researcher | — | answers questions, applies no rules | all |
+| spec-creator | onion-architecture · frontend-ui-architecture · security · mermaid-diagram · zod · engineering-insights | project knowledge, not code rules: module boundaries, UI/UX structure, untrusted input and security requirements, flow diagrams, contract shape, where each module's pitfalls are recorded. `security`, `onion-architecture` and `zod` back required spec sections — keep them | "how to write code" skills (react/next/fastify/drizzle/postgres/typescript, testing) |
 
-| Area (planner / implementer) | Skills |
+| Area (implementation-planner / implementer) | Skills |
 |---|---|
 | Backend / client architecture | onion-architecture · frontend-ui-architecture |
 | Client UI · client tests | react-best-practices, next-best-practices · react-testing-library |
@@ -68,13 +80,17 @@ instead of editing `INSIGHTS.md`). That override is prompt-level, not enforced.
 ## How permissions are enforced
 | What | Enforced by | Applies to |
 |---|---|---|
-| Which tools exist (no Skill/Agent/web, no Write/Edit for reviewers) | `tools` / `disallowedTools` | all |
-| Bash: read and check commands only | [`hooks/guard.mjs`](hooks/guard.mjs) `readonly-bash` via frontmatter `hooks: PreToolUse` | plan-verifier, architecture-reviewer |
+| Which tools exist (no Skill for anyone; no Agent/web except below; no Write/Edit for reviewers) | `tools` / `disallowedTools` | all |
+| `Agent` may spawn only `researcher` (the `Agent(type)` list is ignored in subagents, so a hook checks `subagent_type`) | `guard.mjs agent-researcher` | spec-creator, implementation-planner |
+| WebFetch / WebSearch | `tools` | researcher (both), spec-creator (WebFetch, for URLs the user gives) |
+| Bash: read, search (`grep`, `git grep` with read-only flags only — no `-O` pager, long flags spelled out) and check commands only | [`hooks/guard.mjs`](hooks/guard.mjs) `readonly-bash` via frontmatter `hooks: PreToolUse` | plan-verifier, architecture-reviewer, spec-creator |
 | Bash: the same + [`hooks/mutate.mjs`](hooks/mutate.mjs) | `guard.mjs test-bash` | test-writer |
+| Bash: the same + `cat`/`wc`/`head`/`tail` (no `-f`) + read-only `gh` (view/list/diff/checks/status, `gh api` GET) | `guard.mjs research-bash` | researcher |
 | Edit/Write only to test files | `guard.mjs test-paths` | test-writer |
+| Edit/Write only to `specs/*.md` and `<module>/specs/*.md` (no plans, READMEs, `e2e/specs`) | **prompt only, by choice** (no hook) | spec-creator |
 | Edit/Write only to `docs/**` (not `docs/agent-prompts/**`) and `<module>/docs/**` | `guard.mjs doc-paths` | doc-writer |
 | `gh pr create/merge` only after a passing self-review | pr-self-review gate in `.claude/settings.json` | everyone |
-| No commits, no dependencies, no `INSIGHTS.md` | prompt only | implementer, test-writer, doc-writer |
+| No commits, no dependencies, no `INSIGHTS.md` | prompt only | implementer, test-writer, doc-writer, spec-creator |
 
 Frontmatter hooks run only while that subagent is active [H1]; the project-level gate in
 `.claude/settings.json` runs as well, so PreToolUse hooks exist at two levels. `guard.mjs` is
@@ -133,17 +149,20 @@ Documentation: [D1] [Diátaxis — start here](https://diataxis.fr/start-here/) 
 [D8] [GitHub — creating diagrams](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) ·
 [D9] [Mermaid syntax reference](https://mermaid.js.org/intro/syntax-reference.html)
 
-### planner
+### implementation-planner
 | Rule | Where | Source |
 |---|---|---|
 | Read-only enforced by the tool list, not the prompt | `tools`, `disallowedTools` | S1, S4 |
-| No Skill / Agent tool: `skills:` doesn't restrict Skill, Agent is on by default | `disallowedTools` | S1 |
+| No Skill tool (`skills:` doesn't restrict Skill); `Agent` only to send research to parallel `researcher` subagents — the `Agent(type)` list is ignored in subagents, so `guard.mjs agent-researcher` blocks every other type and the planner stays read-only | `tools`, `disallowedTools`, `hooks` | S1, H1, L5 |
 | Implementation skills preloaded with `skills:` (preload doesn't need the Skill tool) | `skills:` | S1 |
 | Description says when to delegate and when not | `description` | S1 |
 | Returns questions instead of asking (no AskUserQuestion in subagents); no spec → ask | Step 0 | S1, R |
 | Critical repo rules restated, and inherited CLAUDE.md workflow steps overridden (subagents load CLAUDE.md unless `omitClaudeMd`) | Hard rules | S1 |
-| Every step has Tests + Done-when, one bullet per criterion so plan-verifier can check each; plan saved as a file and approved before execution | Output template | S3, S4 |
+| Every task `T<n> → AC-n → test` has Tests + Done-when, one bullet per criterion so plan-verifier can check each; traceability matrix; final task is the read-only plan-verifier; plan saved as a file and approved before execution | Output template, Method 7 | S3, S4, L5 |
 | Fixed output template (applied by analogy from skills guidance) | Output template | S3 |
+| Doesn't clarify requirements or write specs: a spec that isn't `approved`, has `[NEEDS CLARIFICATION]`, or has an unplannable AC goes back to spec-creator | Hard rules, Step 0 | L5, R |
+| Recommendations are proposals until the user accepts them | Hard rules, Output | team choice (no source) |
+| Both single- and multi-agent layouts in every plan; the user picks, asked first | Method 6, Output | S6, team choice |
 
 ### implementer
 | Rule | Where | Source |
@@ -206,7 +225,28 @@ Documentation: [D1] [Diátaxis — start here](https://diataxis.fr/start-here/) 
 | Mermaid that renders on GitHub: fenced block, long-standing types, quoting | *Diagrams* | D8, D9 |
 | The "material → location" table and plan → docs conversion | *Where things go*, Method | team synthesis (no source) |
 
-Not source-backed (team choices): model per agent, 3 retries on a red check, stacked-PR slicing,
+### spec-creator
+| Rule | Where | Source |
+|---|---|---|
+| Acceptance criteria in EARS: five patterns, one response per requirement | *EARS*, `specs/README.md` | E1 |
+| Blocking questions first, nothing written; other unknowns inline as `[NEEDS CLARIFICATION]`, never guessed | Phase 1, Hard rules | S1 (subagents can't ask), L5 |
+| Six clarification categories (Data & loading · Display & sorting · Interactions · State & persistence · Feedback · Edge cases) | *The six clarification categories* | L5 (a DevDigest checklist, not an SDD standard) |
+| Live state through devdigest-mcp read tools only; research delegated to parallel `researcher` subagents, conclusions back with evidence | `tools`, *Tools and delegation* | L5, S1 (nested subagents, depth ≤ 3) |
+| Provenance tags `[reused]` / `[deterministic]` / `[new: n LLM calls]` | Phase 2 step 4, `specs/README.md` | L5 |
+| Never sets `approved`; assumptions and invented UX improvements go to the user | Hard rules | team choice (no source) |
+| What, not how: workflows, module interactions and contracts allowed; no implementation detail | Hard rules | R (`specs/README.md`), team choice |
+| Write scope by prompt, not by hook (accepted risk); read-only Bash (`readonly-bash`) and researcher-only `Agent` (`agent-researcher`) enforced by hooks, since it reads untrusted design sources — and researcher's own Bash is guarded (`research-bash`), so delegation can't escape the guard | Hard rules, `hooks` | team choice, S1, H1 |
+| Design review checklist (states, failures, ownership, MCP parity, i18n/a11y) | *Design review checklist* | team synthesis (no source) |
+
+Requirements: [E1] [EARS — Easy Approach to Requirements Syntax](https://www.researchgate.net/profile/Alistair_Mavin/publication/224079416_Easy_approach_to_requirements_syntax_EARS/links/568ce3bf08aeb488ea311990/Easy-approach-to-requirements-syntax-EARS.pdf)
+(Mavin, Wilkinson, Harwood, Novak — IEEE RE'09, 2009) ·
+[L5] course lesson L05 "Spec-Driven Development on Full Harness" (Notion, private) — SDD pipeline, six
+categories, `[NEEDS CLARIFICATION]`, provenance tags, task → AC mapping, workflow-retro
+
+Models: `architecture-reviewer` and `plan-verifier` run on Sonnet to keep long pipeline runs within
+budget (L5); compare with `workflow-retro` before moving them back.
+
+Not source-backed (team choices): model per agent (except the L5 budget note: architecture-reviewer and plan-verifier on Sonnet), 3 retries on a red check, stacked-PR slicing,
 the `guard.mjs` allowlist.
 
 ## Adding an agent
@@ -214,4 +254,4 @@ One file `<name>.md` with `name`, `description` (when to use / not use), `model`
 list; add a row to the catalog above. Only documented frontmatter fields: unknown ones are silently
 ignored [S1]. To restrict Bash or the write scope, add a `hooks: PreToolUse` entry that runs
 `hooks/guard.mjs <profile>` (add a profile and its tests there if none fits) rather than relying on
-the prompt.
+the prompt. (`spec-creator` is the deliberate exception: its write scope is prompt-only; its Bash is guarded.)

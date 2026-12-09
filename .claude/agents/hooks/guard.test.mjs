@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { checkBash, checkPath, findRoot, rootFor, tokenize, ROOT } from "./guard.mjs";
+import { checkAgent, checkBash, checkPath, findRoot, rootFor, tokenize, ROOT } from "./guard.mjs";
 
 const DEPCRUISE =
   "pnpm exec depcruise src ../reviewer-core/src --config ../.claude/skills/onion-architecture/assets/depcruise.cjs --ignore-known ../.claude/skills/onion-architecture/assets/known-violations.json";
@@ -31,6 +31,9 @@ test("readonly-bash allows the read and check commands the reviewers need", () =
     "git blame -L 10,20 server/src/app.ts",
     "git ls-files --others --exclude-standard",
     "git merge-base main HEAD",
+    "git grep -n '^Spec ID: SPEC-' -- specs",
+    "grep -rn 'Spec ID: SPEC-' specs client/specs server/specs",
+    "grep -rln readonly-bash .claude/agents",
     "ls -la server/src",
     `cd server && ${DEPCRUISE}`,
     "cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'",
@@ -62,6 +65,10 @@ test("readonly-bash blocks writes, mutations of state and shell tricks", () => {
     "git stash",
     "git push",
     "git -c core.pager=sh log",
+    "git grep -Ovim TODO",
+    "git grep --open-files-in-pager=sh TODO",
+    "grep -rn x . | sh",
+    "grep -rn x > out.txt",
     "git diff --output=x.patch",
     "pnpm install",
     "cd client && pnpm add left-pad",
@@ -193,4 +200,70 @@ test("worktrees under .claude/worktrees/<id>/ are their own root, even without a
   } finally {
     rmSync(wt, { recursive: true });
   }
+});
+
+test("grep and git grep: read-only flags only (no -O pager, no abbreviated long options)", () => {
+  for (const cmd of [
+    "grep -rn 'Spec ID: SPEC-' specs client/specs",
+    "grep -c foo server/src",
+    "grep -rnw Foo client/src",
+    "grep -rn -A 3 -e '-weird' docs",
+    "grep -rln --include=*.md readonly-bash .claude",
+    "git grep -n '^Spec ID: SPEC-' -- specs '*/specs/*'",
+    "git grep -w Foo",
+    "git grep -nC2 TODO -- server/src",
+  ])
+    assert.equal(checkBash(cmd, { profile: "readonly-bash" }), null, cmd);
+  for (const cmd of [
+    "git grep -O TODO",
+    "git grep -nOsh TODO",
+    "git grep -Ovim TODO",
+    "git grep --op=echo DevDigest",
+    "git grep --open-files-in-pager=sh TODO",
+    "git grep --textc TODO",
+    "git grep --textconv TODO",
+    "git grep --no-index TODO",
+    "grep -rn x . | sh",
+    "grep -rn x > out.txt",
+    "grep -f patterns.txt src",
+  ])
+    assert.equal(typeof checkBash(cmd, { profile: "readonly-bash" }), "string", cmd);
+});
+
+test("research-bash: readonly-bash + cat/wc/head/tail + read-only gh", () => {
+  for (const cmd of [
+    "cat server/src/app.ts",
+    "wc -l server/src/app.ts",
+    "head -50 README.md",
+    "tail -20 README.md",
+    "gh pr view 56",
+    "gh pr list --state merged",
+    "gh issue view 12 --json title,body",
+    "gh api repos/andy-dendy-repo/dev-digest/pulls",
+    "gh pr diff 56",
+    "git log --oneline -5",
+  ])
+    assert.equal(checkBash(cmd, { profile: "research-bash" }), null, cmd);
+  for (const cmd of [
+    "tail -f server.log",
+    "gh pr create --title x",
+    "gh pr merge 56",
+    "gh pr view 56 --web",
+    "gh api -X POST repos/x/y/issues",
+    "gh api --method=DELETE repos/x/y",
+    "gh api repos/x/y/issues -f title=x",
+    "gh api graphql --input q.json",
+    "curl https://example.com",
+    "rg --pre sh foo",
+  ])
+    assert.equal(typeof checkBash(cmd, { profile: "research-bash" }), "string", cmd);
+  // the extras are researcher-only
+  assert.equal(typeof checkBash("cat .env", { profile: "readonly-bash" }), "string");
+});
+
+test("agent-researcher: only researcher subagents", () => {
+  assert.equal(checkAgent({ subagent_type: "researcher", prompt: "q" }), null);
+  for (const t of ["implementer", "general-purpose", "spec-creator", undefined])
+    assert.equal(typeof checkAgent({ subagent_type: t, prompt: "q" }), "string", String(t));
+  assert.equal(typeof checkAgent(undefined), "string");
 });

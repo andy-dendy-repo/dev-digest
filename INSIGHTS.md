@@ -18,6 +18,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — A blocked `gh pr create` cancels the whole Bash call.** Don't chain `git checkout …` (or anything else) with `gh pr create` in one command, because the pr-self-review `PreToolUse` hook rejects the entire call, so the checkout silently never happens and later commands run on the wrong branch. For stacked PRs run the review with `--base <parent branch>`: the gate reads `baseRef` from the verdict. (`.claude/skills/pr-self-review/scripts/gate.mjs`)
 - **2026-11-29 — Agent `isolation: "worktree"` checkouts have no `node_modules`.** Run the read-only subagents (plan-verifier, architecture-reviewer) and test-writer in the main checkout, and use a worktree only for agents that need no deps (doc-writer), because `node_modules` is gitignored, so depcruise/vitest can't run there and `guard.mjs` blocks `pnpm install`/`npm ci`. (`.claude/agents/hooks/guard.mjs`)
 - **2026-11-29 — Agent `isolation: "worktree"` is cut from `main`, not the current branch.** Don't expect branch-only files (new agents, hooks, specs) inside `.claude/worktrees/agent-<id>/`, because the worktree was created at 602ae7d (main) while HEAD was `feat/subagents`; the frontmatter hook still runs the main checkout's `guard.mjs` via `$CLAUDE_PROJECT_DIR`, so `rootFor()` treats `.claude/worktrees/<id>/` as the root (before that fix every doc-writer write there was blocked). (`.claude/agents/hooks/guard.mjs`)
+- **2026-12-09 — Don't denylist git flags by prefix.** Blocking args that start with `-O` let `git grep -nOsh` and `--op=sh` (git accepts flag clusters and abbreviated long options) run a program; `guard.mjs` now allowlists grep flags, long ones spelled out exactly. (`.claude/agents/hooks/guard.mjs` `checkGrepArgs`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -32,6 +33,11 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — dependency-cruiser 17 `err` output is line-less.** Parse `^\s*(error|warn) <rule>: <from> → <to>` and resolve paths against the run directory (`server/`, so reviewer-core shows as `../reviewer-core/src/…`); the exit code equals the error count (53 without the baseline), not 1, and there are no line numbers. (`.claude/skills/pr-self-review/scripts/checks.mjs`)
 - **2026-11-29 — Node 25 `node --test <dir>` fails.** Pass a glob (`node --test .claude/agents/hooks/*.test.mjs`), because the directory form errors with `Cannot find module '<dir>'` instead of discovering tests. (Node v25.1.0)
 - **2026-11-29 — PyYAML is only in `/usr/bin/python3` (3.9.6).** Use it for one-off frontmatter checks (`yaml.safe_load`), because `/opt/homebrew/bin/python3` (3.14) has no `yaml` module; the 3.14 note above is about skill-creator only. (`.claude/agents/*.md`)
+
+- **2026-12-09 — Nested subagents: `Agent` yes, `Agent(type)` no.** A subagent with `Agent` in `tools:` can spawn subagents (default depth limit 3, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`), but the `Agent(researcher)` type list is ignored outside `claude --agent` — restrict the type in the prompt. (`.claude/agents/spec-creator.md`, `implementation-planner.md`)
+- **2026-12-09 — Edited agent files don't reach a running session.** A subagent spawned after its `.md` changed still runs the definition loaded at session start (old tools, no new `skills:`); smoke-test agent frontmatter only after a restart.
+- **2026-12-09 — No Grep/Glob tools in this Claude Code build.** Agents (main session too) search through Bash, so a `tools:` list naming Grep/Glob gives nothing and Bash-less agents can't search at all; `guard.mjs readonly-bash` now allows `grep` and `git grep` (not `-O`), Bash-less agents delegate search to `researcher`. (`.claude/agents/hooks/guard.mjs`)
+- **2026-12-09 — Single MCP tool names work in an agent's `tools:`.** Supersedes the open question "Do single MCP tool names work in an agent's `tools:`?" (2026-12-09): after a restart spec-creator got exactly `mcp__devdigest__get_findings|get_blast_radius|get_conventions|list_agents`, not `run_agent_on_pr`; nested `researcher` spawn and all six `skills:` worked too.
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -66,7 +72,12 @@ Not done: live smoke runs of the four agents (they need a session restart to app
 Fifth top-level package `mcp/` plus two server lookup routes, `.mcp.json`, `mcp.yml`, and the guard/skill-map wiring. The MCP adapter is an HTTP client of the API, so no onion ring moved and the layer-check baseline stayed `[]`.
 Left out on purpose: `get_blast_radius` (the exercise) and any e2e coverage (the runner only drives `agent-browser`).
 
+### 2026-12-09 — spec-creator agent, planner → implementation-planner
+Added `.claude/agents/spec-creator.md` (EARS specs, design review, blocking questions first, write scope by prompt only) and renamed `planner` to `implementation-planner` (requirements review, recommendations, single- vs multi-agent execution, never touches specs). New spec template, naming `<YYYY-MM-DD>-<slug>.md`, global `SPEC-NN` and statuses draft/approved/implemented/superseded in `specs/README.md`. Not yet tried end-to-end: needs a session restart and a trial run.
+
 ## Open Questions
 <!-- Unresolved or unverified items. -->
 - **2026-11-26 — Should the onion layer check gate CI?** It is not in `server-unit.yml` / `reviewer-core.yml` yet. CI would need `npm ci` in reviewer-core before depcruise runs from `server/`, or the `resolvable` rule fails.
 - **2026-12-01 — Should the server return the selected finding ids in `SmartDiff`?** Today client (`DiffTab/helpers.ts`) and server (`smart-diff/helpers.ts`) both implement latest-review-per-agent; a contract field would remove the duplicate rule. The PR list FINDINGS column still uses the single newest review.
+- **2026-12-09 — Figma tools for spec-creator.** Its `tools:` allowlist has no Figma MCP tools because the Figma connector isn't authorized here; once it is, add the read tools' exact names to `.claude/agents/spec-creator.md`, or the agent can only read screenshots.
+- **2026-12-09 — Do single MCP tool names work in an agent's `tools:`?** spec-creator lists `mcp__devdigest__get_findings` etc. (docs only show `mcp__<server>__*`); unverified until a post-restart run shows them in its tool list.
