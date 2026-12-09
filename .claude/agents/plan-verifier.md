@@ -56,7 +56,8 @@ Suggested next step: <e.g. "verify specs/M2-skills.plan.md, steps 1–4">
    - `R<step>.tests` — the listed tests exist and exercise that behaviour;
    - `R<step>.dw<n>` — each *Done when* criterion separately (commands included);
    - `R<step>.human` — a `Human action:` line: report whether it's still pending, don't judge it;
-   - `S<n>` — each acceptance criterion of the spec.
+   - `AC-<n>` — each acceptance criterion of the spec, under the ID the spec gives it (specs older
+     than the EARS template have no IDs: number them `S<n>` in order).
    Only the step range you were given, plus spec criteria those steps claim to cover.
 3. **Collect evidence** per row: read the code (`path:line`), find the test (file + `it`/`test` name),
    run the commands the *Done when* names, in the module's cwd:

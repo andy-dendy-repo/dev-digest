@@ -49,7 +49,7 @@ When a task matches a skill's description, read its `SKILL.md` and follow it.
 - **Read [reviewer-core/README.md](reviewer-core/README.md) when** changing prompt, LLM, or grounding behaviour.
 - **Read [server/README.md](server/README.md) when** touching API routes, env vars, or DI.
 - **Read [TESTING.md](TESTING.md) when** adding, moving, or naming tests, or touching CI.
-- **Read [specs/](specs/README.md) and `<module>/specs/` before** building a feature. No spec → ask.
+- **Read [specs/](specs/README.md) and `<module>/specs/` before** building a feature. No spec → ask, or draft one with the `spec-creator` agent.
 - **Before working in a module, read its `INSIGHTS.md`** and treat it as high-confidence guidance unless told otherwise. Cross-module lessons → [INSIGHTS.md](INSIGHTS.md).
 - **At the end of a substantive task, do the insights wrap-up** ([engineering-insights](.claude/skills/engineering-insights/SKILL.md), mode `wrap-up`). Don't skip this step. Capture non-obvious findings as you go (mode `capture`).
 - **Read [docs/agent-prompts/](docs/agent-prompts/README.md) when** editing the built-in reviewer agents' prompts.

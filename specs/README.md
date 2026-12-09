@@ -3,32 +3,108 @@
 **Work to be done.** One spec per feature, written before implementation and read by
 Claude before building. Current behaviour belongs in `../docs/`, not here.
 
-Specs here span more than one module (most milestone features do). Specs local to one
-module live in `<module>/specs/`.
+**This folder holds only specs that touch more than one module.** A spec local to one module
+lives in `<module>/specs/` (`client/`, `server/`, `reviewer-core/`, `mcp/`). `e2e/specs/` is not a
+spec folder: it holds e2e flows. This README is the single source of the template; the module
+READMEs link here.
 
-## Naming
-`<milestone>-<feature>.md` — e.g. `M1-run-cost-badge.md`, `M3-smart-diff.md`
-(milestones: see the Roadmap in the root README).
+## Flow
+```
+idea / design → spec-creator → spec (Status: draft) → you answer its questions → you set Status: approved
+  → implementation-planner → <name>.plan.md → implementer … → you set Status: implemented
+```
+Agents: [.claude/agents/README.md](../.claude/agents/README.md).
+
+## Naming and identity
+- File: `<YYYY-MM-DD>-<feature-slug>.md` — creation date + feature name, e.g. `2026-12-09-pr-brief-card.md`.
+  Its plan sits next to it as `<same name>.plan.md`.
+- `Spec ID: SPEC-NN` — one sequence across `specs/` and every `<module>/specs/`; the next ID is the
+  highest existing one + 1. IDs are never reused.
+- Milestone (see the Roadmap in the root README) goes in the header, not the file name.
+- Specs written before this template (`M1-…` … `M4-…`, `refactor-architecture.md`) keep their old
+  format and names.
+
+## Status lifecycle
+| Status | Set by | Meaning |
+|---|---|---|
+| `draft` | spec-creator | being written; may have open questions; **not plannable** |
+| `approved` | you | requirements agreed, no blocking open questions; implementation-planner may plan it |
+| `implemented` | you, after merge | the code does what the ACs say; current behaviour is documented in `docs/` |
+| `superseded` | whoever writes the replacement | replaced by the spec named in `Superseded by` |
+
+## What belongs in a spec
+**What and why, not how.** A spec may contain:
+- Mermaid diagrams of workflows and of communication between modules and services;
+- contracts at the level of route, contract name and fields (what data flows between whom);
+- implementation constraints only when they are requirements themselves ("no LLM call on this path"),
+  written as an AC or NFR with the reason.
+
+It does not contain file paths, classes, code structure, libraries, DB schemas or implementation
+steps — those are decided in the plan by implementation-planner.
+
+## Acceptance criteria: EARS
+EARS (Easy Approach to Requirements Syntax; Mavin, Wilkinson, Harwood, Novak — Rolls-Royce,
+IEEE RE'09) separates the condition from the system's response. One requirement per line, one
+observable response per requirement:
+
+| Pattern | Form | Example |
+|---|---|---|
+| Ubiquitous | The system shall … | The system shall log every review run with its cost. |
+| Event-driven | WHEN … the system shall … | WHEN the user opens a PR, the system shall show its findings grouped by severity. |
+| State-driven | WHILE … the system shall … | WHILE a review run is in progress, the system shall show its live progress. |
+| Unwanted behaviour | IF … THEN the system shall … | IF GitHub returns a rate-limit error, THEN the system shall show the reset time and a retry button. |
+| Optional feature | WHERE … the system shall … | WHERE the repo index is enabled, the system shall add callers to the review context. |
+
+Line format: `- [ ] AC-<n> (P1|P2|P3, <pattern>) — <sentence>`. P1 blocks release, P2 is expected,
+P3 is nice to have. IDs are stable: implementation-planner and plan-verifier refer to them.
+Avoid "should", "may", "fast", "user-friendly" without a number, and several responses in one AC.
 
 ## Spec template
 ```markdown
-# <Milestone> — <Feature>
-**Status:** draft | ready | in progress | done
-**Affected modules:** server · client · reviewer-core · e2e
+# Spec: <Feature name>
+Spec ID: SPEC-NN
+Status: draft | approved | implemented | superseded
+Milestone: <M5 | —>
+Affected modules: server · client · reviewer-core · mcp
+Supersedes: <link to the spec whose decision this replaces | —>
+Design sources: <text brief, Figma links, screenshots, existing pages | —>
 
-## Goal
-The user-visible outcome, in one or two sentences.
+## Problem and user
+Who has the problem, what it is, why it matters now.
 
-## Scope
-- In: …
-- Out: …
+## Goals / Non-goals
+- Goal: …
+- Non-goal: …
 
-## Contracts
-Zod schemas / API routes added or changed (`@devdigest/shared`).
+## User stories
+- As a <user>, I want <capability>, so that <outcome>.
 
-## Acceptance criteria
-- [ ] …
+## Acceptance criteria (EARS)
+- [ ] AC-1 (P1, event) — WHEN …, the system shall …
 
-## Notes
-Open questions, links to docs/ADRs.
+## Edge cases
+- <case> → <expected behaviour, or the AC that covers it>
+
+## Contracts & module interactions
+Which modules talk, what data flows between them (route, contract name, fields), and a Mermaid
+diagram when more than two modules are involved. No implementation detail.
+
+## Design review
+- Sources reviewed: …
+- Gaps and missing states: …
+- Corner cases: …
+- UX proposals: P1 <what> — why — cost — status: proposed | accepted | rejected
+
+## Non-functional requirements
+Performance, limits, cost, security, accessibility, i18n — each with a number or a check.
+
+## Inputs and provenance
+- Runtime data: <data> — source of truth: <GitHub | clone | repo-intel | LLM | user | DB>
+- Requirements: <requirement / AC> — from: <design | request | roadmap | assumption | decided by user, date>
+
+## Untrusted inputs
+- <input controlled by someone else: diff, PR text, repo files, LLM output, user input> — risk — handling
+
+## Open questions
+- Q1. <question> — options — blocking: yes | no
 ```

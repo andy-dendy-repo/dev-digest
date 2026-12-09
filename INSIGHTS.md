@@ -66,7 +66,11 @@ Not done: live smoke runs of the four agents (they need a session restart to app
 Fifth top-level package `mcp/` plus two server lookup routes, `.mcp.json`, `mcp.yml`, and the guard/skill-map wiring. The MCP adapter is an HTTP client of the API, so no onion ring moved and the layer-check baseline stayed `[]`.
 Left out on purpose: `get_blast_radius` (the exercise) and any e2e coverage (the runner only drives `agent-browser`).
 
+### 2026-12-09 — spec-creator agent, planner → implementation-planner
+Added `.claude/agents/spec-creator.md` (EARS specs, design review, blocking questions first, write scope by prompt only) and renamed `planner` to `implementation-planner` (requirements review, recommendations, single- vs multi-agent execution, never touches specs). New spec template, naming `<YYYY-MM-DD>-<slug>.md`, global `SPEC-NN` and statuses draft/approved/implemented/superseded in `specs/README.md`. Not yet tried end-to-end: needs a session restart and a trial run.
+
 ## Open Questions
 <!-- Unresolved or unverified items. -->
 - **2026-11-26 — Should the onion layer check gate CI?** It is not in `server-unit.yml` / `reviewer-core.yml` yet. CI would need `npm ci` in reviewer-core before depcruise runs from `server/`, or the `resolvable` rule fails.
 - **2026-12-01 — Should the server return the selected finding ids in `SmartDiff`?** Today client (`DiffTab/helpers.ts`) and server (`smart-diff/helpers.ts`) both implement latest-review-per-agent; a contract field would remove the duplicate rule. The PR list FINDINGS column still uses the single newest review.
+- **2026-12-09 — Figma tools for spec-creator.** Its `tools:` allowlist has no Figma MCP tools because the Figma connector isn't authorized here; once it is, add the read tools' exact names to `.claude/agents/spec-creator.md`, or the agent can only read screenshots.
