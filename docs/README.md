@@ -12,7 +12,8 @@ is the single source of truth.
 - [intent-layer.md](intent-layer.md) — M3: how the PR intent is derived, stored, injected into reviews and used to filter findings
 - [smart-diff.md](smart-diff.md) — M3: how Files changed groups files by role, picks the latest findings per agent and shows them inline
 - [blast-radius.md](blast-radius.md) — M4: how the Overview card's blast radius (index read, no LLM) and Prior PRs (GitHub) are computed, degraded and exposed via MCP
-- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design · 0003 Smart Diff rule order · 0004 Blast radius grouping
+- [project-context.md](project-context.md) — how repo documents are discovered, attached to agents/skills, injected into runs and shown in the trace
+- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design · 0003 Smart Diff rule order · 0004 Blast radius grouping · 0005 Project context storage and source
 - Module-level docs: `server/docs/` · `client/docs/` · `reviewer-core/docs/` · `e2e/docs/`
 
 ## Layout
