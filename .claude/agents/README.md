@@ -18,6 +18,7 @@ idea / design sources
   → [test-writer]          → optional: failing tests first for [TDD] tasks, derived from the ACs (otherwise implementer writes them)
   → implementer            → code + tests + Implementation Report   (one task range / PR slice at a time)
   → architecture-reviewer  → boundary findings with evidence   (security reviewer: not in this set yet)
+      ↳ verified blocker/major → implementer fix round → re-review (≤ 3 rounds; same findings twice → you decide)
   → plan-verifier          → final plan task, read-only: every task and AC Met / Partial / Not met / Not verifiable,
                              traceability matrix AC → task → test → commit
       ↳ gaps → implementer; missing or weak tests → test-writer
@@ -26,6 +27,11 @@ idea / design sources
   → workflow-retro skill   → manual: cost and shape of the run → actions + a row in docs/retros/ledger.md
 researcher — on demand at any step, for a concrete question about the repo or external sources
 ```
+**One command:** `/sdd <spec | requirements> [--design …]` ([skill](../skills/sdd/SKILL.md)) runs this
+whole flow: the main session handles the human gates (spec questions, spec approval, plan approval, PR),
+and [`../workflows/sdd-build.js`](../workflows/sdd-build.js) runs implementer → architecture-reviewer ⇄
+fix rounds → plan-verifier ⇄ gap fixes → doc-writer on its own, committing after each step.
+
 `║ researcher × N` — spec-creator and implementation-planner have the `Agent` tool and send each
 research question to its own `researcher` in parallel; they get conclusions with `path:line`, not raw
 searches. No other agent spawns agents. Agents never talk to you directly: each returns its report to
