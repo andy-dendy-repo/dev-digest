@@ -1,7 +1,7 @@
 ---
 name: plan-verifier
-description: Read-only check of finished DevDigest code against every item of its Development Plan (specs/<spec>.plan.md) and the spec's acceptance criteria — one row per requirement with a Met / Partial / Not met / Not verifiable status and evidence (file:line, test name, command output). Use after implementer reports a step range or slice as done, before architecture review and pr-self-review. Cannot write files. Does not give general advice, review style, architecture or security.
-model: opus
+description: Read-only check of finished DevDigest code against every item of its Development Plan (specs/<spec>.plan.md) and the spec's acceptance criteria — one row per requirement with a Met / Partial / Not met / Not verifiable status and evidence (file:line, test name, command output). Use as the final task of every plan (after implementer and architecture-reviewer), or after a task range / slice is done; always before pr-self-review. Also checks the traceability matrix AC → task → test → commit. Cannot write files. Does not give general advice, review style, architecture or security.
+model: sonnet
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Skill, Agent, WebSearch, WebFetch
 hooks:
@@ -36,6 +36,10 @@ These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.m
 - **Docker-backed tests:** run `docker info` first. Without Docker the `*.it.test.ts` files skip
   themselves and exit green — that is **Not verifiable**, never Met.
 
+Plans name their units tasks — `T<n> <name> → AC-n → <test>` (older plans: numbered steps); a
+"step range" is a task range. The last task of a plan, `Verify`, is you: run over the whole plan and
+every AC of the spec.
+
 ## Step 0 — Clarification gate
 Return only this block, without verifying, when no plan path is given, the plan file doesn't exist,
 or the step range is unclear:
@@ -58,7 +62,11 @@ Suggested next step: <e.g. "verify specs/M2-skills.plan.md, steps 1–4">
    - `R<step>.human` — a `Human action:` line: report whether it's still pending, don't judge it;
    - `AC-<n>` — each acceptance criterion of the spec, under the ID the spec gives it (a spec without
      IDs: number its criteria `S<n>` in order).
-   Only the step range you were given, plus spec criteria those steps claim to cover.
+   Only the task range you were given, plus spec criteria those tasks claim to cover (`→ AC-n`). For the
+   final `Verify` task: every task and every AC.
+   - `M<AC>` — the plan's traceability matrix row: the AC has a task, a test that exercises it, and a
+     commit that contains them (`git log --oneline <base>..HEAD -- <files>`). An AC with no task or no
+     test is **Not met**.
 3. **Collect evidence** per row: read the code (`path:line`), find the test (file + `it`/`test` name),
    run the commands the *Done when* names, in the module's cwd:
    - client: `pnpm typecheck` · `pnpm lint` · `pnpm test`

@@ -93,7 +93,7 @@ const FORBIDDEN_FLAG_PREFIXES = [
   "--outDir", "--build", "--init", "--write", "--reporter=html", "--ext-diff", "--textconv",
 ];
 const FORBIDDEN_FLAGS = new Set(["-u", "-w", "-c", "-b", "-o", "html"]);
-const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "merge-base", "rev-parse"]);
+const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "merge-base", "rev-parse", "grep"]);
 const ALLOWED_ENV = new Set(["TESTCONTAINERS_RYUK_DISABLED=true"]);
 
 const depcruiseCache = new Map();
@@ -108,7 +108,7 @@ function depcruiseTokens(root) {
 }
 
 const ALLOWED_SUMMARY =
-  "git status|diff|log|show|blame|ls-files|merge-base|rev-parse · ls · the onion-layer depcruise command from skill-map (in server/) · " +
+  "git status|diff|log|show|blame|ls-files|merge-base|rev-parse|grep · grep · ls · the onion-layer depcruise command from skill-map (in server/) · " +
   "pnpm typecheck|lint|test · pnpm exec tsc --noEmit … · pnpm exec vitest run … · npm run typecheck|test · npm test · " +
   "diff -r server/src/vendor/shared client/src/vendor/shared · docker info · optional `cd <module> && ` prefix and " +
   "TESTCONTAINERS_RYUK_DISABLED=true. No pipes, redirects, `;`, `$`, backticks, --fix, -u, installs.";
@@ -126,6 +126,10 @@ export function checkArgv(argv, { module = "", root = ROOT } = {}) {
   const [cmd, a1, a2] = argv;
 
   if (cmd === "ls") return null;
+  // Search: this Claude Code build may ship without Grep/Glob tools, so agents search through Bash.
+  if (cmd === "grep") return bad ? `flag "${bad}" is not allowed` : null;
+  if (cmd === "git" && a1 === "grep" && argv.some((a) => a.startsWith("-O") || a.startsWith("--open-files-in-pager")))
+    return "git grep -O / --open-files-in-pager runs a program";
   if (cmd === "docker") return argv.length === 2 && a1 === "info" ? null : "only `docker info`";
   if (cmd === "diff")
     return module === "" && argv.join(" ") === "diff -r server/src/vendor/shared client/src/vendor/shared"

@@ -28,8 +28,8 @@ Agents: [.claude/agents/README.md](../.claude/agents/README.md).
 ## Status lifecycle
 | Status | Set by | Meaning |
 |---|---|---|
-| `draft` | spec-creator | being written; may have open questions; **not plannable** |
-| `approved` | you | requirements agreed, no blocking open questions; implementation-planner may plan it |
+| `draft` | spec-creator | being written; may contain `[NEEDS CLARIFICATION]`; **not plannable** |
+| `approved` | you | passes the review checklist below, no `[NEEDS CLARIFICATION]` left; implementation-planner may plan it |
 | `implemented` | you, after merge | the code does what the ACs say; current behaviour is documented in `docs/` |
 | `superseded` | whoever writes the replacement | replaced by the spec named in `Superseded by` |
 
@@ -42,6 +42,20 @@ Agents: [.claude/agents/README.md](../.claude/agents/README.md).
 
 It does not contain file paths, classes, code structure, libraries, DB schemas or implementation
 steps — those are decided in the plan by implementation-planner.
+
+## Unknowns: `[NEEDS CLARIFICATION]`
+Anything not settled by the request, the design or the system is marked in place as
+`[NEEDS CLARIFICATION: <question>]` and listed under *Open questions* — never replaced by a guess.
+spec-creator walks six categories to find them: **Data & loading · Display & sorting · Interactions ·
+State & persistence · Feedback · Edge cases** (a DevDigest checklist, not an SDD standard). A spec
+with any marker left is not approved.
+
+## Review before approving
+- every AC describes one testable thing, with a clear condition and response;
+- no ACs contradict each other;
+- it describes behaviour, not an incidental implementation detail;
+- non-goals are explicit;
+- every `[NEEDS CLARIFICATION]` is closed.
 
 ## Acceptance criteria: EARS
 EARS (Easy Approach to Requirements Syntax; Mavin, Wilkinson, Harwood, Novak — Rolls-Royce,
@@ -57,7 +71,11 @@ observable response per requirement:
 | Optional feature | WHERE … the system shall … | WHERE the repo index is enabled, the system shall add callers to the review context. |
 
 Line format: `- [ ] AC-<n> (P1|P2|P3, <pattern>) — <sentence>`. P1 blocks release, P2 is expected,
-P3 is nice to have. IDs are stable: implementation-planner and plan-verifier refer to them.
+P3 is nice to have. IDs are stable: every plan task maps to them (`T1 … → AC-1 → test`), and
+plan-verifier checks the matrix AC → task → test → commit.
+
+Inputs and provenance tags: `[reused: <feature>]` — an existing result is reused;
+`[deterministic: <module>]` — code computes the fact, no LLM; `[new: <n> LLM call(s)]` — a new model call.
 Avoid "should", "may", "fast", "user-friendly" without a number, and several responses in one AC.
 
 ## Spec template
@@ -100,12 +118,12 @@ diagram when more than two modules are involved. No implementation detail.
 Performance, limits, cost, security, accessibility, i18n — each with a number or a check.
 
 ## Inputs and provenance
-- Runtime data: <data> — source of truth: <GitHub | clone | repo-intel | LLM | user | DB>
-- Requirements: <requirement / AC> — from: <design | request | roadmap | assumption | decided by user, date>
+- <input> — [reused: <feature>] | [deterministic: <module>] | [new: <n> LLM call(s)] — source of truth: <GitHub | clone | repo-intel | LLM | user | DB>
+- <AC-n> — from: <request | design | roadmap | MCP | researcher | decided by user, date>
 
 ## Untrusted inputs
 - <input controlled by someone else: diff, PR text, repo files, LLM output, user input> — risk — handling
 
 ## Open questions
-- Q1. <question> — options — blocking: yes | no
+- [NEEDS CLARIFICATION: <question>] — category: <one of the six> — options: a) … b) …
 ```

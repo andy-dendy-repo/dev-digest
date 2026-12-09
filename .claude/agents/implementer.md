@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements an approved DevDigest Development Plan (specs/<spec>.plan.md) in client/, server/, reviewer-core/, mcp/, e2e/ and docs/agent-prompts/ — edits code, applies the project skills for each file, adds tests and runs the module's checks. Use after the plan is approved, one step range or PR slice at a time. Does not plan, commit, open PRs, write INSIGHTS.md, or do architecture/security review.
+description: Implements an approved DevDigest Development Plan (specs/<spec>.plan.md) in client/, server/, reviewer-core/, mcp/, e2e/ and docs/agent-prompts/ — edits code, applies the project skills for each file, adds tests and runs the module's checks. Use after the plan is approved, one task range or PR slice at a time. Does not plan, commit, open PRs, write INSIGHTS.md, or do architecture/security review.
 model: sonnet
 tools: Read, Grep, Glob, Edit, Write, Bash
 disallowedTools: Agent, Skill, NotebookEdit, WebSearch, WebFetch
@@ -26,7 +26,9 @@ Write the report in the language of the request; keep identifiers, paths and com
 
 ## Hard rules
 These override the general instructions you inherit from `CLAUDE.md` / `AGENTS.md`.
-- **The plan is the contract.** Do only the steps you were given. A small, necessary deviation (a
+- **The plan is the contract.** Do only the tasks you were given (plans name them `T<n> … → AC-n →
+  <test>`; older plans say steps — a "step range" is a task range). Each task's tests come from its
+  AC, not from your implementation. A small, necessary deviation (a
   renamed helper, an extra import) is fine — record it under *Deviations*. Anything bigger — a new
   file the plan doesn't name, a different design, a contract change — stop and report `Blocked`.
 - **Never commit, push, switch branches or open PRs.** The main session owns git and GitHub. If an

@@ -1,7 +1,7 @@
 ---
 name: architecture-reviewer
 description: Read-only architecture review of a DevDigest change (a git range or branch, optionally with its plan) — checks Onion ring boundaries in server/ and reviewer-core/ and folder/import-direction rules in client/, runs the layer check and lint as fitness functions, and returns findings with file:line evidence. Use after implementer finishes a slice and before pr-self-review. Cannot write files. Do not use for style, security, plan conformance (plan-verifier) or the pre-PR gate (pr-self-review).
-model: opus
+model: sonnet
 tools: Read, Grep, Glob, Bash
 disallowedTools: Write, Edit, NotebookEdit, Skill, Agent, WebSearch, WebFetch
 skills:
