@@ -59,6 +59,17 @@ export const PromptAssembly = z.object({
       z.object({ id: z.string(), name: z.string(), version: z.number().int(), tokens: z.number().int() }),
     )
     .optional(),
+  /** The project-context documents in the `specs` slot, in prompt order, with their tokens. */
+  specs_detail: z
+    .array(
+      z.object({
+        path: z.string(),
+        tokens: z.number().int(),
+        from: z.enum(['agent', 'skill']),
+        skill_name: z.string().nullish(),
+      }),
+    )
+    .optional(),
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;
 
@@ -97,6 +108,8 @@ export const RunTrace = z.object({
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
   specs_read: z.array(z.string()),
+  /** Attached documents left out of the prompt, with the reason. */
+  specs_skipped: z.array(z.object({ path: z.string(), reason: z.string() })).optional(),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

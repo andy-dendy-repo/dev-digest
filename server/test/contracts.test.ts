@@ -26,6 +26,7 @@ import {
   MissingContext,
   IntentClassification,
   LinkedRef,
+  ProjectContextListing,
 } from '@devdigest/shared';
 
 /**
@@ -433,5 +434,61 @@ describe('M3 intent-layer contracts', () => {
     expect(PrDetail.parse({ ...pr, linked_refs: [{ owner: 'acme', repo: 'api', number: 3 }] }).linked_refs).toHaveLength(1);
     const stats = { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' };
     expect(RunStats.parse({ ...stats, scope_filtered: 2 }).scope_filtered).toBe(2);
+  });
+});
+
+describe('Project context contracts (SPEC-01)', () => {
+  const baseTrace = {
+    config: { agent: 'a', model: 'm' },
+    stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: 'ok' },
+    prompt_assembly: { system: 's', user: 'u' },
+    tool_calls: [],
+    raw_output: '',
+    memory_pulled: [],
+    specs_read: [],
+    log: [],
+  };
+
+  it('ProjectContextListing parses a capped listing', () => {
+    const parsed = ProjectContextListing.parse({
+      roots: ['**/{specs,docs,insights}/**/*.md'],
+      scanned_at: '2026-12-09T10:00:00.000Z',
+      cloning: false,
+      files_total: 2,
+      tokens_total: 10,
+      truncated: true,
+      documents: [
+        { path: 'specs/a.md', type: 'specs', tokens: 10, size_bytes: 40, used_by_agents: 1 },
+        { path: 'docs/b.md', type: 'docs', tokens: null, size_bytes: 0, used_by_agents: 0 },
+      ],
+    });
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.documents[1]?.tokens).toBeNull();
+  });
+
+  it('RunTrace without specs_detail/specs_skipped still parses (AC-58)', () => {
+    expect(RunTrace.safeParse(baseTrace).success).toBe(true);
+    const withNew = RunTrace.safeParse({
+      ...baseTrace,
+      prompt_assembly: {
+        system: 's',
+        user: 'u',
+        specs_detail: [{ path: 'docs/a.md', tokens: 3, from: 'skill', skill_name: 'sk' }],
+      },
+      specs_skipped: [{ path: 'docs/x.md', reason: 'missing' }],
+    });
+    expect(withNew.success).toBe(true);
+  });
+
+  it('specs_detail rejects a non-int tokens', () => {
+    const r = RunTrace.safeParse({
+      ...baseTrace,
+      prompt_assembly: {
+        system: 's',
+        user: 'u',
+        specs_detail: [{ path: 'docs/a.md', tokens: 1.5, from: 'agent' }],
+      },
+    });
+    expect(r.success).toBe(false);
   });
 });
