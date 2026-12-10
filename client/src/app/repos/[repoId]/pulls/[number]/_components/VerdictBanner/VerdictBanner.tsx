@@ -20,6 +20,7 @@ export function VerdictBanner({
   cost,
   scopeFiltered,
   aside,
+  asideStart,
   children,
 }: {
   /** `null` = no review yet: only the summary (and the slots) are shown. */
@@ -33,8 +34,10 @@ export function VerdictBanner({
   cost?: { costUsd: number | null; tokensIn: number | null; tokensOut: number | null };
   /** Out-of-scope comments the scope filter dropped in this run; hidden when 0 or null. */
   scopeFiltered?: number | null;
-  /** Extra items in the right-hand column, under the score ring (a flex column: `order` places them). */
+  /** Extra items in the right-hand column, under the score ring, right-aligned. */
   aside?: ReactNode;
+  /** Extra items to the left of the score ring, on its row (top-aligned with the ring). */
+  asideStart?: ReactNode;
   /** Rendered below the summary. */
   children?: ReactNode;
 }) {
@@ -79,15 +82,18 @@ export function VerdictBanner({
         {summary && <p style={m ? s.summary : s.summaryOnly}>{summary}</p>}
         {children}
       </div>
-      {((m && score != null) || aside) && (
+      {((m && score != null) || aside || asideStart) && (
         <div style={s.scoreCol}>
-          {m && score != null && (
-            <>
-              <CircularScore score={score} size={52} stroke={5} />
-              <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
-            </>
-          )}
-          {aside}
+          <div style={s.scoreRow}>
+            {asideStart}
+            {m && score != null && (
+              <div style={s.ring}>
+                <CircularScore score={score} size={52} stroke={5} />
+                <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
+              </div>
+            )}
+          </div>
+          {aside && <div style={s.asideEnd}>{aside}</div>}
         </div>
       )}
     </div>

@@ -45,10 +45,13 @@ export const s = {
   scoreCol: {
     display: "flex",
     flexDirection: "column",
-    alignItems: "center",
+    alignItems: "flex-end",
     gap: 5,
     flexShrink: 0,
   } satisfies CSSProperties,
+  scoreRow: { display: "flex", alignItems: "flex-start", gap: 12 } satisfies CSSProperties,
+  ring: { display: "flex", flexDirection: "column", alignItems: "center", gap: 5 } satisfies CSSProperties,
+  asideEnd: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 5 } satisfies CSSProperties,
   scoreLabel: {
     fontSize: 12,
     color: "var(--text-muted)",

@@ -27,8 +27,11 @@ export function ReviewFocusCard({
 
   return (
     <section style={s.card} aria-label={t("focus.title")}>
-      <SectionLabel icon="ListChecks" right={loading ? undefined : <Badge>{items.length}</Badge>}>
-        {t("focus.title")}
+      <SectionLabel icon="ListChecks">
+        <span style={s.titleRow}>
+          {t("focus.title")}
+          {!loading && <Badge>{items.length}</Badge>}
+        </span>
       </SectionLabel>
       {loading ? (
         <div style={s.skeletonStack}>

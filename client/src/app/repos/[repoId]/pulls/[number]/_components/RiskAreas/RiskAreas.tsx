@@ -29,11 +29,13 @@ function RiskRow({
 
   return (
     <li style={s.row}>
-      <div style={s.head}>
-        <KindIcon size={16} style={s.icon(meta.color)} aria-hidden />
-        <div style={s.text}>
-          <span style={s.title}>{risk.title}</span>
-          <span style={s.srOnly}>{t(`risks.severity.${risk.severity}`)}</span>
+      <div style={s.chip}>
+        <div style={s.cellMain}>
+          <div style={s.titleLine}>
+            <KindIcon size={16} style={s.icon(meta.color)} aria-hidden />
+            <span style={s.title}>{risk.title}</span>
+            <span style={s.srOnly}>{t(`risks.severity.${risk.severity}`)}</span>
+          </div>
           <div style={s.refs}>
             {risk.file_refs.map((ref, i) => {
               const { path, line } = parseBriefRef(ref);
@@ -48,15 +50,17 @@ function RiskRow({
             })}
           </div>
         </div>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={t(open ? "risks.collapse" : "risks.expand", { title: risk.title })}
-          onClick={() => setOpen((o) => !o)}
-          style={s.chevron}
-        >
-          <Chevron size={16} style={s.chevronIcon(open)} aria-hidden />
-        </button>
+        <div style={s.cellAction}>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={t(open ? "risks.collapse" : "risks.expand", { title: risk.title })}
+            onClick={() => setOpen((o) => !o)}
+            style={s.chevron}
+          >
+            <Chevron size={16} style={s.chevronIcon(open)} aria-hidden />
+          </button>
+        </div>
       </div>
       {open && <p style={s.explanation}>{risk.explanation}</p>}
       {notInDiff && (

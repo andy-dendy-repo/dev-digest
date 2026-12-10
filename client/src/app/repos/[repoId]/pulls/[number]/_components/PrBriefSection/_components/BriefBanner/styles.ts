@@ -14,7 +14,5 @@ export const s = {
     color: "var(--warn)",
     fontSize: 13,
   } satisfies CSSProperties,
-  /** First in the banner's right-hand flex column, at its right edge. */
-  refresh: { order: -1, alignSelf: "flex-end" } satisfies CSSProperties,
   tokens: { fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
 } as const;

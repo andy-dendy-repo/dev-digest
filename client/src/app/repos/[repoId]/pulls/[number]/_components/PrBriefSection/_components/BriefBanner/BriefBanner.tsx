@@ -38,20 +38,15 @@ export function BriefBanner({
     }),
   );
 
-  const aside = (
-    <>
-      <span style={s.refresh}>
-        <IconBtn icon="RefreshCw" label={t("banner.refresh")} onClick={onGenerate} />
+  const asideStart = <IconBtn icon="RefreshCw" label={t("banner.refresh")} onClick={onGenerate} />;
+  const aside =
+    brief.cost_usd != null ? (
+      <RunCostBadge costUsd={brief.cost_usd} tokensIn={brief.tokens_in} tokensOut={brief.tokens_out} variant="split" />
+    ) : (
+      <span className="mono" style={s.tokens}>
+        {t("banner.tokens", { tokens: format.tokenSplit(brief.tokens_in, brief.tokens_out) })}
       </span>
-      {brief.cost_usd != null ? (
-        <RunCostBadge costUsd={brief.cost_usd} tokensIn={brief.tokens_in} tokensOut={brief.tokens_out} variant="split" />
-      ) : (
-        <span className="mono" style={s.tokens}>
-          {t("banner.tokens", { tokens: format.tokenSplit(brief.tokens_in, brief.tokens_out) })}
-        </span>
-      )}
-    </>
-  );
+    );
 
   return (
     <VerdictBanner
@@ -61,6 +56,7 @@ export function BriefBanner({
       findingsCount={review?.findings.length ?? 0}
       blockers={review ? countBlockers(review.findings) : 0}
       aside={aside}
+      asideStart={asideStart}
     >
       {(missing.length > 0 || stale || inlineError != null) && (
         <div style={s.stack}>
