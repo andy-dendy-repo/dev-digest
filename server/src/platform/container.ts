@@ -58,6 +58,8 @@ import type {
 } from '../modules/repo-intel/ports.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { IntentRepository } from '../modules/intent/repository.js';
+import { BriefRepository } from '../modules/brief/repository.js';
+import type { BriefStore } from '../modules/brief/ports.js';
 import { IntentService } from '../modules/intent/service.js';
 import type { IntentPort } from '../modules/intent/ports.js';
 import { RepoIndexer, type RepoIndexing } from '../modules/repo-intel/indexing.js';
@@ -135,6 +137,7 @@ export class Container {
   private _settingsRepo?: SettingsPort;
   private _reposRepo?: ReposPort;
   private _projectContextRepo?: ProjectContextRepository;
+  private _briefStore?: BriefStore;
   private _projectContextService?: ProjectContextService;
   private _connectionTester?: ConnectionTester;
   private _repoIntel?: RepoIntel;
@@ -196,6 +199,11 @@ export class Container {
   /** Attached document paths of agents and skills (Project Context). */
   get projectContextRepo(): ProjectContextRepository {
     return (this._projectContextRepo ??= new ProjectContextRepository(this.db));
+  }
+
+  /** Stored PR briefs (SPEC-02): one JSON document per PR. */
+  get briefStore(): BriefStore {
+    return (this._briefStore ??= new BriefRepository(this.db));
   }
 
   /** Project Context use cases: listing, attachments, and the per-run resolver. */

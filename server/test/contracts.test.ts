@@ -27,7 +27,96 @@ import {
   IntentClassification,
   LinkedRef,
   ProjectContextListing,
+  PrBrief,
+  PrBriefRecord,
+  PrBriefResponse,
+  PrBriefAnswer,
+  ReviewFocusItem,
 } from '@devdigest/shared';
+
+/**
+ * SPEC-02 T1 [TDD] — PR Brief contracts (AC-51, plus the shapes AC-24…AC-28, AC-42, AC-50, AC-88 rely on).
+ */
+const briefRecord = (over: Record<string, unknown> = {}) => ({
+  summary: 'Adds rate limiting so one client cannot exhaust the pool.',
+  intent: null,
+  blast: null,
+  risks: {
+    risks: [{ kind: 'security', title: 'Key in config', explanation: 'e', severity: 'high', file_refs: ['src/config.ts:12'] }],
+  },
+  review_focus: [{ file: 'src/config.ts', line: 12, reason: 'Literal key' }],
+  head_sha: 'a1b2c3d4',
+  generated_at: '2026-12-10T10:00:00.000Z',
+  provider: 'openai',
+  model: 'gpt-4.1',
+  tokens_in: 1200,
+  tokens_out: 300,
+  cost_usd: null,
+  inputs: [
+    { input: 'title', status: 'used', tokens: 10 },
+    { input: 'intent', status: 'missing', reason: 'not_derived', tokens: 0 },
+    { input: 'project_context', status: 'empty', tokens: 0 },
+  ],
+  spec_paths: [],
+  dropped: { risks: 0, risk_refs: 0, review_focus: 0 },
+  ...over,
+});
+
+describe('PrBrief* contracts', () => {
+  it('PrBriefRecord round-trips with null intent/blast and no history', () => {
+    const rec = PrBriefRecord.parse(briefRecord());
+    expect(rec.intent).toBeNull();
+    expect(rec.blast).toBeNull();
+    expect(rec.history).toBeUndefined();
+    expect(rec.cost_usd).toBeNull();
+    expect(rec.review_focus).toEqual([{ file: 'src/config.ts', line: 12, reason: 'Literal key' }]);
+    expect(PrBriefRecord.parse(JSON.parse(JSON.stringify(rec)))).toEqual(rec);
+    // reason is optional/nullish, tokens is required on every input
+    expect(PrBriefRecord.safeParse(briefRecord({ inputs: [{ input: 'title', status: 'used' }] })).success).toBe(false);
+    expect(PrBriefRecord.safeParse(briefRecord({ inputs: [{ input: 'bogus', status: 'used', tokens: 1 }] })).success).toBe(false);
+    expect(PrBriefRecord.safeParse(briefRecord({ inputs: [{ input: 'title', status: 'weird', tokens: 1 }] })).success).toBe(false);
+  });
+
+  it('PrBrief requires summary and review_focus', () => {
+    const base = {
+      summary: 's',
+      intent: null,
+      blast: null,
+      risks: { risks: [] },
+      review_focus: [],
+    };
+    expect(PrBrief.safeParse(base).success).toBe(true);
+    const { summary: _s, ...noSummary } = base;
+    expect(PrBrief.safeParse(noSummary).success).toBe(false);
+    const { review_focus: _r, ...noFocus } = base;
+    expect(PrBrief.safeParse(noFocus).success).toBe(false);
+  });
+
+  it('ReviewFocusItem rejects line 0', () => {
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 1, reason: 'r' }).success).toBe(true);
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 0, reason: 'r' }).success).toBe(false);
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 2.5, reason: 'r' }).success).toBe(false);
+  });
+
+  it('PrBriefResponse accepts each status', () => {
+    for (const status of ['none', 'generating', 'ready', 'stale'] as const) {
+      expect(PrBriefResponse.safeParse({ status, brief: null }).success, status).toBe(true);
+    }
+    expect(PrBriefResponse.safeParse({ status: 'ready', brief: briefRecord() }).success).toBe(true);
+    expect(PrBriefResponse.safeParse({ status: 'bogus', brief: null }).success).toBe(false);
+  });
+
+  it('PrBriefAnswer accepts line 2.5 and 12 risks (no limits: validation runs after the call)', () => {
+    const risk = { kind: 'k', title: 't'.repeat(500), explanation: 'e'.repeat(5000), severity: 'low', file_refs: ['a.ts'] };
+    const parsed = PrBriefAnswer.safeParse({
+      summary: 's'.repeat(5000),
+      risks: Array.from({ length: 12 }, () => risk),
+      review_focus: [{ file: 'a.ts', line: 2.5, reason: 'r' }],
+    });
+    expect(parsed.success).toBe(true);
+    expect(PrBriefAnswer.safeParse({ summary: 's', risks: [] }).success).toBe(false);
+  });
+});
 
 /**
  * Contract tests — parse/round-trip the fixtures from data.jsx/data2.jsx

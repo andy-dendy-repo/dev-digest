@@ -16,6 +16,7 @@ import { codeConfidence, finalConfidence } from './confidence.js';
 import type {
   ForReviewResult,
   IntentLogger,
+  IntentPeek,
   IntentPort,
   IntentPullContext,
   IntentServiceDeps,
@@ -101,6 +102,19 @@ export class IntentService implements IntentPort {
     }
     if (row.status === 'failed') return { status: 'failed', intent: null, reason: storedReason(row.error) };
     return { status: row.record.head_sha === ctx.headSha ? 'ready' : 'stale', intent: row.record };
+  }
+
+  async peek(workspaceId: string, prId: string): Promise<IntentPeek> {
+    const ctx = await this.context(workspaceId, prId);
+    if (this.inflight.has(prId)) return { status: 'deriving' };
+    const row = await this.deps.store.get(prId);
+    if (!row) return { status: 'none' };
+    if (row.status === 'failed') return { status: 'failed' };
+    const { intent, in_scope, out_of_scope } = row.record;
+    return {
+      status: row.record.head_sha === ctx.headSha ? 'ready' : 'stale',
+      intent: { intent, in_scope, out_of_scope },
+    };
   }
 
   async rederive(workspaceId: string, prId: string, log?: IntentLogger): Promise<PrIntentResponse> {

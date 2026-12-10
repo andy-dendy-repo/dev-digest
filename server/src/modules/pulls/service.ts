@@ -114,6 +114,18 @@ export class PullsService {
 
   /** Full PR detail: refreshed from GitHub when possible, else the stored snapshot. */
   async getDetail(workspaceId: string, prId: string): Promise<PrDetail> {
+    return (await this.getDetailWithSource(workspaceId, prId)).detail;
+  }
+
+  /**
+   * `getDetail` that also says where the detail came from: `github` when GitHub answered,
+   * `stored` when it served the persisted snapshot (no token / offline). Callers that must tell
+   * "no linked issue" from "GitHub unreachable" use this.
+   */
+  async getDetailWithSource(
+    workspaceId: string,
+    prId: string,
+  ): Promise<{ detail: PrDetail; source: 'github' | 'stored' }> {
     const { pull, repo } = await this.requirePull(workspaceId, prId);
     try {
       const gh = await this.deps.github();
@@ -125,7 +137,7 @@ export class PullsService {
       });
       const full = { ...detail, linked_refs };
       await this.deps.pulls.replaceDetail(pull.id, full);
-      return { ...full, id: pull.id };
+      return { detail: { ...full, id: pull.id }, source: 'github' };
     } catch (err) {
       this.deps.log.warn(
         { err },
@@ -133,10 +145,13 @@ export class PullsService {
       );
       const stored = await this.deps.pulls.storedDetail(pull.id);
       return {
-        ...toPrFields(pull, pull.status),
-        body: pull.body ?? null,
-        files: stored.files,
-        commits: stored.commits,
+        detail: {
+          ...toPrFields(pull, pull.status),
+          body: pull.body ?? null,
+          files: stored.files,
+          commits: stored.commits,
+        },
+        source: 'stored',
       };
     }
   }
