@@ -13,7 +13,8 @@ is the single source of truth.
 - [smart-diff.md](smart-diff.md) — M3: how Files changed groups files by role, picks the latest findings per agent and shows them inline
 - [blast-radius.md](blast-radius.md) — M4: how the Overview card's blast radius (index read, no LLM) and Prior PRs (GitHub) are computed, degraded and exposed via MCP
 - [project-context.md](project-context.md) — how repo documents are discovered, attached to agents/skills, injected into runs and shown in the trace
-- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design · 0003 Smart Diff rule order · 0004 Blast radius grouping · 0005 Project context storage and source
+- [pr-brief.md](pr-brief.md) — how the PR Brief (summary, risks, review focus) is generated from computed facts, budgeted, validated, cached, marked stale and linked into Files changed
+- [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design · 0003 Smart Diff rule order · 0004 Blast radius grouping · 0005 Project context storage and source · 0006 PR Brief facts-only input and budget · 0007 PR Brief cache and staleness · 0008 PR Brief in-flight join and abandoned-call guard
 - Module-level docs: `server/docs/` · `client/docs/` · `reviewer-core/docs/` · `e2e/docs/`
 
 ## Layout

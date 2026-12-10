@@ -119,6 +119,9 @@ sequenceDiagram
   finding that relies on one, and that a document never lowers a severity or removes a finding
   (`prompt.ts:49-54,161-163`).
 - **Cost.** No additional LLM call; the documents are extra tokens in the single review prompt.
+- **Also read by the PR Brief.** The brief calls `forRun` for every enabled agent and sends the union of their documents
+  (agents A-Z, each path once) as untrusted blocks, cutting them first when over its token budget. See
+  [pr-brief.md](pr-brief.md#inputs-and-their-provenance) (`server/src/modules/brief/facts.ts:112-141`).
 
 ## Trace
 
