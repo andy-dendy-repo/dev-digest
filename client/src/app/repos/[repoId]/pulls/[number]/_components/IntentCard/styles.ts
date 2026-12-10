@@ -8,6 +8,14 @@ export const s = {
     padding: 18,
     marginBottom: 22,
   } satisfies CSSProperties,
+  cardFlush: {
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    background: "var(--bg-elevated)",
+    padding: 18,
+  } satisfies CSSProperties,
+  /** The card's extra section (Risk areas), set off by a divider. */
+  footerSlot: { marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border)" } satisfies CSSProperties,
   headRow: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } satisfies CSSProperties,
   quote: {
     margin: "0 0 16px",

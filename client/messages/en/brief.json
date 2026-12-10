@@ -9,11 +9,82 @@
   "noHistory": "No prior PRs overlap these files.",
   "overlap": "{count} overlap",
   "unavailable": "Brief not available yet.",
-  "unavailableHint": "Run a review or open the PR to compute it.",
+  "unavailableHint": "Generate a brief to see what this PR does, why, and where to start reviewing.",
   "why": {
     "title": "git-why",
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
-  }
+  },
+  "section": {
+    "label": "PR Brief",
+    "generating": "Generating brief…"
+  },
+  "empty": {
+    "text": "No brief yet. Generate one to see what this PR does, why, and which lines to read first.",
+    "generate": "Generate brief"
+  },
+  "banner": {
+    "refresh": "Regenerate brief",
+    "regenerate": "Regenerate",
+    "outdated": "Outdated — this PR has new commits since the brief was generated.",
+    "generatedWithout": "Generated without: {items}",
+    "missingItem": "{input} — {reason}",
+    "tokens": "{tokens} tokens"
+  },
+  "input": {
+    "title": "Title",
+    "description": "Description",
+    "linked_issue": "Linked issue",
+    "intent": "Intent",
+    "blast_radius": "Blast radius",
+    "diff_stats": "Diff stats",
+    "project_context": "Project context"
+  },
+  "status": {
+    "missing": "not available",
+    "empty": "empty"
+  },
+  "reason": {
+    "not_derived": "not derived yet",
+    "deriving": "still deriving",
+    "derivation_failed": "derivation failed",
+    "flag_off": "turned off",
+    "index_failed": "index failed",
+    "index_partial": "index incomplete",
+    "repo_too_large": "repository too large",
+    "no_data": "no data",
+    "unavailable": "unavailable",
+    "github_unreachable": "GitHub unreachable"
+  },
+  "error": {
+    "no_provider_key": "No provider API key is set. Add one in <settings>Settings</settings> and try again.",
+    "timeout": "The brief took too long to generate. Try again.",
+    "provider_error": "The model provider returned an error. Try again.",
+    "invalid_output": "The model returned an answer that could not be used. Try again.",
+    "input_too_large": "This PR is too large to summarise in one brief.",
+    "internal": "Something went wrong while generating the brief. Try again.",
+    "rateLimited": "Too many brief requests. Wait a minute and try again.",
+    "loadFailed": "Couldn't load the brief."
+  },
+  "retry": "Retry",
+  "risks": {
+    "title": "Risk areas",
+    "empty": "No notable risks flagged.",
+    "expand": "Show explanation: {title}",
+    "collapse": "Hide explanation: {title}",
+    "refLabel": "Open {ref} in Files changed",
+    "severity": {
+      "high": "High severity",
+      "medium": "Medium severity",
+      "low": "Low severity"
+    }
+  },
+  "focus": {
+    "title": "Review focus — read these first",
+    "empty": "No specific lines to read first.",
+    "itemLabel": "Open {ref} in Files changed: {reason}",
+    "reasonLine": "— {reason}"
+  },
+  "notInDiff": "File not in this PR's diff"
 }

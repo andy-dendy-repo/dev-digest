@@ -21,3 +21,19 @@ export function prDetailHref(
 ): string {
   return withSearchParam(`/repos/${repoId}/pulls/${number}`, search, key, value);
 }
+
+/** The Files changed tab targeting a file (and line when known); other params stay, an earlier line is dropped. */
+export function diffTargetHref(
+  repoId: string,
+  number: string | number,
+  search: { toString(): string },
+  file: string,
+  line: number | null,
+): string {
+  const params = new URLSearchParams(search.toString());
+  params.set("tab", "diff");
+  params.set("file", file);
+  if (line == null) params.delete("line");
+  else params.set("line", String(line));
+  return `/repos/${repoId}/pulls/${number}?${params}`;
+}

@@ -40,6 +40,11 @@ vi.mock("@/lib/hooks/intent", () => ({
   usePrIntent: () => ({ data: undefined }),
   useRederiveIntent: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/hooks/brief", () => ({
+  usePrBrief: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
+  useGenerateBrief: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+  useIsGeneratingBrief: () => false,
+}));
 vi.mock("@/lib/hooks/blast", () => ({
   usePrBlast: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
   usePrHistory: () => ({ data: undefined, isLoading: false }),

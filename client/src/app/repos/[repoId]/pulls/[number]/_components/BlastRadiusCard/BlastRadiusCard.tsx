@@ -21,7 +21,8 @@ const STATS = [
   { key: "crons", icon: "Clock" },
 ] as const satisfies readonly { key: keyof BlastCounts; icon: IconName }[];
 
-export function BlastRadiusCard() {
+/** `flush`: sits in a grid row that supplies the spacing, so no bottom margin. */
+export function BlastRadiusCard({ flush }: { flush?: boolean } = {}) {
   const t = useTranslations("blast");
   const { prId, repoId, repoFullName, headSha } = usePrContext();
   const { data, isError, refetch } = usePrBlast(prId);
@@ -31,7 +32,7 @@ export function BlastRadiusCard() {
   const counts = data ? blastCounts(data) : null;
 
   return (
-    <section style={s.card} aria-label={t("title")}>
+    <section style={flush ? s.cardFlush : s.card} aria-label={t("title")}>
       <SectionLabel icon="Workflow">{t("title")}</SectionLabel>
 
       {loadFailed && (

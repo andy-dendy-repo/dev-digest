@@ -8,7 +8,7 @@ import { intentKeys } from "@/lib/hooks/intent";
 import { smartDiffKeys } from "@/lib/hooks/smart-diff";
 import { runKeys, useDeleteRun, usePrActiveRuns, usePrReviews, usePrRuns } from "@/lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
-import { countFindings, prDetailHref, prIdForNumber } from "./helpers";
+import { countFindings, diffTargetHref, prDetailHref, prIdForNumber } from "./helpers";
 
 export function usePrDetail(repoId: string, number: string) {
   const search = useSearchParams();
@@ -53,6 +53,9 @@ export function usePrDetail(repoId: string, number: string) {
     liveRunIds,
     tab: search.get("tab") ?? "overview",
     setTab: (tab: string) => setParam("tab", tab),
+    /** Open Files changed at a file/line (a history entry, so Back returns to the Overview). */
+    openInDiff: (file: string, line: number | null) =>
+      router.push(diffTargetHref(repoId, number, search, file, line)),
     traceRunId: search.get("trace"),
     openTrace: (runId: string) => setParam("trace", runId),
     closeTrace: () => setParam("trace", null),
