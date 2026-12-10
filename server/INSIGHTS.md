@@ -18,6 +18,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-01 — `buildTestApp` can't show a seeded `ready` intent.** It installs `offlineIntent`, whose `get` always answers `deriving`; tests that read seeded `pr_intent` rows (e.g. `seed-smart-diff.it.test.ts`) must use `buildApp` with an LLM mock override and assert 0 calls.
 - **2026-12-05 — Never diff a PR against the clone's local `<base>`.** There is one shallow clone per repo, shared by every PR, and nothing re-syncs it before a review. Its `main` was two weeks old, so `main...head` for a PR off today's `main` pulled in 720 files, and OpenRouter rejected the prompt with `400 Provider returned error`. A newer base never widens a three-dot diff; only an older one does. (`server/src/modules/reviews/diff-loader.ts`)
 - **2026-12-05 — GitHub commits-by-path is the wrong history for an already-merged PR.** `repos.listCommits({ path })` on the default branch returns the PR's *own* commits first; capped and then filtered by `excludeNumber`, Prior PRs came back empty for PR #51. Pass `until: pr.openedAt` and query modified files (deletions > 0) before pure additions, which have no history. (`server/src/adapters/github/octokit.ts` `listMergedPullsTouching`, `server/src/modules/blast/history.ts`)
+- **2026-12-10 — Fake-timer tests that flush a fixed number of microtask ticks break when `generate` gains an `await` before the model call.** `brief-service.test.ts` flushes 50 ticks before `advanceTimersByTimeAsync(60_000)`; extra awaits on that path need the flush raised. (`server/test/brief-service.test.ts`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -41,6 +42,9 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-05 — `getBlastRadius` under-reports degradation; ask `getIndexState` too.** The facade serves a `partial` index as `degraded: false` and labels every fallback `reason: 'no_data'` (also when `REPO_INTEL_ENABLED=false`). Consumers that must explain an incomplete map combine it with `getIndexState` + `config.repoIntelEnabled`, as `resolveDegradation` does. (`server/src/modules/repo-intel/blast.ts`, `server/src/modules/blast/helpers.ts`)
 - **2026-12-09 — `readContainedFileResult` is strict, `readContainedFile` is lenient on purpose.** Use the `Result` form (reasons `missing|not_file|outside_repo|unreadable|over_limit`) for new readers; keep `readContainedFile` at `strictText: false`, because clone-reader and astgrep must keep reading files with NUL/invalid-UTF-8 bytes. (`server/src/platform/contained-read.ts`)
 - **2026-12-09 — Project-context paths are validated only on save.** `ProjectContextService.forRun` reads attached paths without re-checking `PROJECT_CONTEXT_ROOTS`; a roots change leaves old attachments live on runs. Re-validate there if that ever matters. (`server/src/modules/project-context/service.ts`)
+- **2026-12-10 — `withTimeout` only stops waiting; the provider call keeps running and billing.** A retry right after a timeout can overlap it. Keep the abandoned promise in a guard map until it settles and refuse retries meanwhile. (`server/src/modules/brief/service.ts` `abandoned`)
+- **2026-12-10 — Schemas passed to `completeStructured` carry no length or count limits.** A Zod `.max()` there turns an over-long answer into a paid repair retry; cap and drop after the call instead. (`PrBriefAnswer` in `vendor/shared/contracts/brief.ts`, `server/src/modules/brief/answer.ts`)
+- **2026-12-10 — `ProjectContextService.forRun` needs an `agentId`.** A PR-level feature has no agent: union the attachments of every enabled agent (A–Z, first position wins) as the brief does. (`server/src/modules/brief/facts.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -56,6 +60,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-27 — Supersedes "Three source files contain a literal NUL byte" (2026-11-27):** the separators are now written as the `\0` escape (same runtime string), so the files are plain text again. Write `\0`, never a raw NUL, in new code. (`src/adapters/depgraph/index.ts`, `src/modules/repo-intel/pipeline/repo-map.ts`, `src/platform/model-router.ts`)
 - **2026-11-28 — drizzle-kit 0.31 `generate` needs a TTY when one diff adds a column and drops another.** Split it into two non-interactive runs (add the new columns → hand-append the backfill `UPDATE` → drop the old column), because it asks "created or renamed?" and fails with `Interactive prompts require a TTY terminal` in agent shells. (`server/src/db/migrations/0013_conventions_status.sql`, `0014_conventions_drop_accepted.sql`)
 - **2026-12-09 — drizzle-orm + postgres-js: `db.execute(sql…)` returns the row array directly, and an `IN` list needs `sql.join(values, sql`, `)`.** Interpolating a JS array into `sql` does not expand it. (`server/src/modules/project-context/repository.ts` `usedByAgents`)
+- **2026-12-10 — `@fastify/rate-limit` 11.2.2 runs in `onRequest`, before a handler can join an in-flight job.** To let duplicate requests join instead of getting 429, give the route `rateLimit.allowList: (req) => service.isGenerating(id)`; the id is unvalidated there, so use it only as a Map key. (`server/src/modules/brief/routes.ts`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -96,6 +101,8 @@ An MCP review of a fresh PR approved an empty diff with score 100: the PR head w
 New `modules/blast/`: `GET /pulls/:id/blast` (one facade call + index state → grouped `BlastRadiusResponse`, `blast.read` log) and `GET /pulls/:id/history` (Prior PRs via new `GitHubClient.listMergedPullsTouching`). Facade fix: `MAX_CALLERS_PER_SYMBOL` is now per symbol on both paths (was a global cap of 20). Contracts extend `BlastRadius`/`PrHistory` in `review-api.ts`.
 ### 2026-12-09 — SPEC-01 Project Context (server)
 New `project-context` module: md discovery under `PROJECT_CONTEXT_ROOTS` (1,000 cap, tokens via `container.tokenizer`), agent/skill attachments in two junction tables (migration 0016, unversioned), 6 routes. The executor resolves docs per agent run (`forRun`), logs skips, and fills `specs_read`/`specs_detail`/`specs_skipped`; intent refs no longer go into `specs_read` (AC-64).
+### 2026-12-10 — SPEC-02 PR Brief (server)
+New `brief` module: `GET /pulls/:id/brief` reads the cache, `POST` makes one `completeStructured` call over computed facts (intent `peek`, blast, diff stats by Smart Diff role, PR text, linked issue, attached specs) under an 8,000-token budget, drops refs outside the PR/blast files, and stores the record with the head SHA in `pr_brief`. No migration. Seed adds a fixed brief for PR #482.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

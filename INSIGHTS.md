@@ -9,6 +9,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 <!-- Approaches and solutions that proved themselves. -->
 - **2026-11-26 — Skill evals: test the rules the code can't show.** When evaluating a repo-specific skill in `.claude/skills/`, assert on rules not visible in existing code (don't extend an `export *` barrel, stay inside the module, `queryOptions`), because baseline agents copy visible conventions (`_components/` nesting, promotion to `src/lib/`) and those assertions passed 13/15 with and without the skill. (`.claude/skills/frontend-ui-architecture/evals/`)
 - **2026-12-01 — pr-self-review: write each filled reviewer brief to `RUN/briefs/<batch>.md` and point the subagent at the file.** Keeps 17 parallel launches short and identical to the brief; in a `git worktree` the run dir is `.git/worktrees/<name>/pr-self-review/run`. Fix introduced findings once, then accept the remaining minors — every re-run surfaces fresh nits.
+- **2026-12-10 — Cross-model review of a plan before code pays for itself.** Sending spec + plan (about 29k tokens) to a model of another family with a fixed checklist cost $0.35 and found 7 majors the planner accepted, e.g. a rate limit that ran before an in-flight join. Ask the planner for an appended "Amendments" section, not a re-emitted plan. (`specs/2026-12-10-pr-brief.plan.md`)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
@@ -19,6 +20,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-29 — Agent `isolation: "worktree"` checkouts have no `node_modules`.** Run the read-only subagents (plan-verifier, architecture-reviewer) and test-writer in the main checkout, and use a worktree only for agents that need no deps (doc-writer), because `node_modules` is gitignored, so depcruise/vitest can't run there and `guard.mjs` blocks `pnpm install`/`npm ci`. (`.claude/agents/hooks/guard.mjs`)
 - **2026-11-29 — Agent `isolation: "worktree"` is cut from `main`, not the current branch.** Don't expect branch-only files (new agents, hooks, specs) inside `.claude/worktrees/agent-<id>/`, because the worktree was created at 602ae7d (main) while HEAD was `feat/subagents`; the frontmatter hook still runs the main checkout's `guard.mjs` via `$CLAUDE_PROJECT_DIR`, so `rootFor()` treats `.claude/worktrees/<id>/` as the root (before that fix every doc-writer write there was blocked). (`.claude/agents/hooks/guard.mjs`)
 - **2026-12-09 — Don't denylist git flags by prefix.** Blocking args that start with `-O` let `git grep -nOsh` and `--op=sh` (git accepts flag clusters and abbreviated long options) run a program; `guard.mjs` now allowlists grep flags, long ones spelled out exactly. (`.claude/agents/hooks/guard.mjs` `checkGrepArgs`)
+- **2026-12-10 — Running mutation checks while checking the app in a browser.** `tsx watch` restarts the dev API on every mutated `server/src` file, so pages fail to load at random. Do the browser check after the mutation run, or against an API started without watch.
+- **2026-12-10 — A test-first "404 for a foreign workspace" test passes while the route does not exist.** Add a control request that proves the route is mounted. (`server/test/brief.it.test.ts`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -77,6 +80,8 @@ Left out on purpose: `get_blast_radius` (the exercise) and any e2e coverage (the
 Added `.claude/agents/spec-creator.md` (EARS specs, design review, blocking questions first, write scope by prompt only) and renamed `planner` to `implementation-planner` (requirements review, recommendations, single- vs multi-agent execution, never touches specs). New spec template, naming `<YYYY-MM-DD>-<slug>.md`, global `SPEC-NN` and statuses draft/approved/implemented/superseded in `specs/README.md`. Not yet tried end-to-end: needs a session restart and a trial run.
 ### 2026-12-09 — SPEC-01 Project Context via /sdd
 Full /sdd run on one branch (Q1 b): 3 slices, every architecture review clean on round 1, 2 verify rounds (round 1 test-only gaps). Open: AC-59 manual eval, e2e flow 13 run (agent-browser), `pnpm db:migrate` for 0016.
+### 2026-12-10 — SPEC-02 PR Brief via the SDD agents, on the SPEC-01 branch
+PR Brief was built on `feat/project-context` (PR #60) in three slices with test-first tasks; the user delegated spec and plan decisions (D1–D24 in the spec). plan-verifier's one spec gap (AC-39 cut order) was settled by rewording the spec to the tested behaviour. The default `risk_brief` model needs an OpenAI key; with only OpenRouter configured, set Settings → Models → Risk Brief.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

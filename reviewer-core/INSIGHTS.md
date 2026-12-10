@@ -16,6 +16,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 <!-- Non-default conventions and architecture decisions. -->
 - **2026-12-09 — Repo-derived `wrapUntrusted` labels go through `safeDocLabel`.** `wrapUntrusted` does not escape its label; a file path in `source="…"` could break the fence. Whitelist (`[A-Za-z0-9._/@+-]`) any label built from repo or PR data. (`reviewer-core/src/prompt.ts`)
 - **2026-12-09 — Changing `INJECTION_GUARD` or the `PromptParts` shape ripples outside the module.** Regenerate `test/__snapshots__/assemble-prompt-all-parts.json` and fix server tests that build `PromptParts` by hand (`server/test/prompt-callers.test.ts`, `prompt-structured.test.ts`); those only fail under the server's `tsc -p tsconfig.test.json`.
+- **2026-12-10 — A new one-call feature builds its prompt here, not in the server.** `INJECTION_GUARD` and `safeDocLabel` are not exported; add `src/<feature>/prompt.ts` + `generate.ts` (as `intent/` and `brief/` do) and export those, so `prompt.ts` and its snapshot stay untouched. (`reviewer-core/src/brief/`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -29,6 +30,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 `wrapUntrusted` now neutralises any closing-tag spelling (case, whitespace); the server's `taskLine` puts PR title + author inside an `<untrusted source="pr-title">` block, as `INJECTION_GUARD` already claimed.
 ### 2026-12-09 — SPEC-01 Project Context (engine)
 `specs` is now `ProjectContextDoc[]` (`{path,text}`), rendered under `## Project context` as `doc:<path>` untrusted blocks. `INJECTION_GUARD` names project-context documents; `PROJECT_CONTEXT_RULES` (name the doc path in a finding) is added to the system message only when docs exist.
+### 2026-12-10 — SPEC-02 PR Brief (engine)
+`buildBriefPrompt` fences every fact section with `wrapUntrusted` and lists unavailable inputs in the system message; `generateBrief` is exactly one `completeStructured` call with `schemaName 'PrBriefAnswer'`. `INJECTION_GUARD` unchanged.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

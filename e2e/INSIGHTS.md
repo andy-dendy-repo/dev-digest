@@ -11,6 +11,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
+- **2026-12-10 — Adding a flow can push the hermetic lane over the API's global rate limit (120 requests/min, off only under `NODE_ENV=test`).** Flows 01–13 already use about 113; the 429s show up only as a missing `wait --text`. Flow 14 starts with `wait 25000` as a stopgap; the lasting fix is to raise or disable the limit for the e2e API. (`server/src/app.ts`, `scripts/e2e.sh`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -39,6 +40,8 @@ Added `10-conventions.flow.json` (sidebar → Conventions → `1 of 3 accepted` 
 Added `12-pr-smart-diff` on seeded PR #484 (group order, folded boilerplate, `● 2`, dots, inline findings, Original order); filled README rows 08/09.
 ### 2026-12-09 — SPEC-01 Project Context flow 13
 Added `13-project-context.flow.json` (sidebar → Project Context → agent Context tab); type-checked but not run because `agent-browser` was not installed. Its `find role button click --name Context` may also match the sidebar item; check on first run.
+### 2026-12-10 — SPEC-02 PR Brief flow 14
+Flow 14 uses the seeded brief of PR #482 (no model call): Overview blocks, grid 1 column at 900 px and 2 at 1000 px, Review focus click → Files changed with the file outlined, focused and the line in view, Back to Overview, the not-in-diff notice, and `Generate brief` on #483.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

@@ -8,6 +8,9 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## What Works
 <!-- Approaches and solutions that proved themselves. -->
 - **2026-12-09 — Mock `@/lib/api`, not the hooks, for optimistic-save components.** The real TanStack cache and save queue then run in the test, so ordering, revert and refetch are exercised as in production. (`client/src/components/context-attachments/ContextAttachments.test.tsx`)
+- **2026-12-10 — `useIsMutating({ mutationKey })` lets a sibling see a pending POST without lifting the mutation.** `OverviewTab` switches to the generating layout while `PrBriefSection` owns the mutation. (`client/src/lib/hooks/brief.ts` `useIsGeneratingBrief`)
+- **2026-12-10 — Open a collapsed card for a deep link by adjusting state during render, then scroll in an effect.** The effect then already sees the expanded DOM, with no `requestAnimationFrame`. (`DiffTab/_components/SmartDiffGroup`, `DiffTab/useDiffTarget.ts`)
+- **2026-12-10 — A catalog helper that throws on a missing key (`bt()` over the real `messages/en/brief.json`) turns a forgotten string into a test failure.** (`client/src/test/brief-messages.ts`)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns — always with WHY. Most-skipped, most valuable. -->
@@ -34,6 +37,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-01 — Feed findings to the diff viewer as data, not hooks.** `components/diff-viewer` takes an optional `DiffFindingApi` prop built in `DiffTab/useDiffFindings.ts`; keep `@/lib/hooks/*` out of `diff-viewer/*` so the skills `VersionPanel` consumer and the smoke test keep working without providers.
 - **2026-12-05 — `--info` / `--info-bg` are grey, not blue.** For a blue-tinted chip (endpoint badges in the Blast radius card) use `--accent-bg` / `--accent-text`; amber chips use `--warn` / `--warn-bg`. (`client/src/vendor/ui/styles.css`, `BlastRadiusCard/_components/BlastTree/styles.ts`)
 - **2026-12-09 — A `useQuery` before a "no repo" early return still fires.** Give such hooks an `enabled` flag (`useContextAttachments(kind, id, !!repoId)`) instead of relying on the guard. (`client/src/lib/hooks/project-context.ts`)
+- **2026-12-10 — Find path-keyed DOM nodes by comparing `dataset`, never by building a selector from the path.** Paths can hold `"]`, and jsdom has no `CSS.escape`. (`DiffTab/useDiffTarget.ts`)
+- **2026-12-10 — A message namespace used in the browser must be in `CLIENT_NAMESPACES`.** `brief` was excluded and a test asserted that; adding a namespace means updating the list and `client-messages.test.ts`. (`client/src/i18n/client-messages.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -58,6 +63,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-11-28 — Many tests fail with "Invalid hook call" after adding a dependency.** Add the package to `test.server.deps.inline` in `vitest.config.ts`: tests resolve React to Next's bundled copy (Vite aliases + a CJS require hook), but an externalized ESM dep goes through Node's ESM resolver and loads `node_modules` React, so two Reacts run side by side. (`client/vitest.config.ts`, `client/src/test/next-react-hook.ts`)
 - **2026-12-01 — `providers.test.tsx` "stays silent for a mutation…" fails with an `Internal error` toast.** `Providers` → `RepoProvider` queries the real API at `NEXT_PUBLIC_API_BASE` (default `:3001`); a running dev API that returns 500 leaks into the test. Run `NEXT_PUBLIC_API_BASE=http://localhost:1 pnpm test` or stop the dev API.
 - **2026-12-09 — `vitest run` path or `-t` filters containing `[repoId]` match nothing in a shell.** The brackets are glob/regex syntax; filter by a name fragment instead (`pnpm exec vitest run ProjectContextView`).
+- **2026-12-10 — "Found multiple elements with the role status" in a test rendered with `renderWithProviders`.** `ToastProvider` always mounts a `role="status"` region (`client/src/lib/toast.tsx`), so `queryByRole("status")` is never null. Find the status by its text instead.
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -85,6 +91,8 @@ Files changed tab groups by role (sticky `SmartDiffGroup`, `● N` files-with-fi
 `BlastRadiusCard` on the Overview tab: summary stats, collapsible Tree, SVG Graph (layout in `BlastGraph/helpers.ts`), lazy Prior PRs, degraded badge + Resync. `blast` added to `CLIENT_NAMESPACES`; `repoId` is now required in `PrContextValue` (every `PrProvider` literal in tests needs it). Caller links pin to `indexed_sha`, falling back to head sha.
 ### 2026-12-09 — SPEC-01 Project Context (client)
 New `/repos/[repoId]/context` page (view-only list + preview, "N tokens total" footer), shared `components/context-{attachments,document-preview,type-pill}` used by the agent and skill Context tabs, and the trace drawer's "Project context — attached specs (untrusted)" section with per-doc tokens and skipped docs. "Missing" rows are a client rule, suppressed when the listing is truncated or the repo is cloning.
+### 2026-12-10 — SPEC-02 PR Brief (client)
+Overview tab now shows the PR BRIEF banner (reused `VerdictBanner` with slots), Risk areas inside the Intent card, Blast radius beside it and a Review focus card. File refs push `?tab=diff&file=…&line=…`; Files changed opens, outlines, scrolls to and focuses the target, or shows "File not in this PR's diff". All brief strings come from `messages/en/brief.json`.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
