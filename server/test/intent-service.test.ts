@@ -652,6 +652,68 @@ describe('IntentService classifier request', () => {
   });
 });
 
+/**
+ * SPEC-02 T5 [TDD] — `IntentPort.peek(workspaceId, prId)`: a read with no side effects (AC-33).
+ * ASSUMED: returns `{ status: 'ready'|'stale'|'deriving'|'failed'|'none'; intent?: Intent }`;
+ * `deriving` while an in-flight entry exists, otherwise the stored row + head-SHA compare; never derives.
+ */
+describe('IntentService.peek', () => {
+  const quiet = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+
+  it('no row → none; makes 0 LLM calls, starts no derivation and stores nothing', async () => {
+    const { service, store, llm } = make();
+    const res = await service.peek(WS, PR_ID);
+    expect(res).toEqual({ status: 'none' });
+    await quiet();
+    expect(structuredCalls(llm)).toHaveLength(0);
+    expect(store.saves).toEqual([]);
+    expect(store.rows.size).toBe(0);
+    // a second peek is the same: it never registered an in-flight entry that would turn into `deriving`
+    expect(await service.peek(WS, PR_ID)).toEqual({ status: 'none' });
+  });
+
+  it('ready row at the current head → ready with the intent; a moved head → stale; a failed row → failed', async () => {
+    const { service, store, llm } = make();
+    store.rows.set(PR_ID, { status: 'ready', record: readyRecord() });
+    const ready = await service.peek(WS, PR_ID);
+    expect(ready.status).toBe('ready');
+    expect(ready.intent).toMatchObject({ intent: 'Stored intent', in_scope: ['a'], out_of_scope: ['b'] });
+
+    store.ctx = context({ headSha: 'bbbbbbb2' });
+    const stale = await service.peek(WS, PR_ID);
+    expect(stale.status).toBe('stale');
+    expect(stale.intent).toMatchObject({ intent: 'Stored intent' });
+
+    store.rows.set(PR_ID, {
+      status: 'failed',
+      prId: PR_ID,
+      headSha: 'aaaaaaa1',
+      error: 'provider_error',
+      provider: 'openai',
+      model: 'm',
+      derivedAt: '2026-11-01T00:00:00.000Z',
+    });
+    const failed = await service.peek(WS, PR_ID);
+    expect(failed.status).toBe('failed');
+    expect(failed.intent).toBeUndefined();
+
+    expect(structuredCalls(llm)).toHaveLength(0);
+    expect(store.saves).toEqual([]);
+  });
+
+  it('a derivation in flight → deriving (and peek itself still makes no call)', async () => {
+    const llm = new GatedLLM('openai', { structuredBySchema: { IntentClassification: CLASSIFICATION } });
+    const { service } = make({ llm });
+    const review = service.forReview(WS, PR_ID);
+    await vi.waitFor(() => expect(llm.started).toBe(1));
+    expect((await service.peek(WS, PR_ID)).status).toBe('deriving');
+    llm.release();
+    await review;
+    expect(llm.started).toBe(1);
+    expect((await service.peek(WS, PR_ID)).status).toBe('ready');
+  });
+});
+
 describe('IntentService logging', () => {
   it('one `llm_call: intent_classifier` entry with the metadata, and no bodies, hunk lines, tokens or keys anywhere', async () => {
     const { service, llm } = make();

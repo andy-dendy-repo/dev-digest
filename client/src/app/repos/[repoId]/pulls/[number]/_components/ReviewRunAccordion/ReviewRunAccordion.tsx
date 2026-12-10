@@ -13,8 +13,9 @@ import { useDeleteReview } from "@/lib/hooks/reviews";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
 import { usePrContext } from "../pr-context";
+import { countBlockers } from "../review-verdict";
 import { VERDICT_COLOR, VERDICT_COLOR_FALLBACK } from "./constants";
-import { countBlockers, formatWhen } from "./helpers";
+import { formatWhen } from "./helpers";
 import { s } from "./styles";
 
 /** Imperative handle: the Timeline "jump to findings" click reveals a run. */

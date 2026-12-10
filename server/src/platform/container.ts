@@ -58,12 +58,18 @@ import type {
 } from '../modules/repo-intel/ports.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import { IntentRepository } from '../modules/intent/repository.js';
+import { BriefRepository } from '../modules/brief/repository.js';
+import type { BriefStore } from '../modules/brief/ports.js';
 import { IntentService } from '../modules/intent/service.js';
 import type { IntentPort } from '../modules/intent/ports.js';
 import { RepoIndexer, type RepoIndexing } from '../modules/repo-intel/indexing.js';
 import { RepoIntelRepository } from '../modules/repo-intel/repository.js';
 import { AstGrepCodeParser } from '../adapters/astgrep/index.js';
 import { FsCloneReader } from '../adapters/clone-reader/index.js';
+import { FsContextFiles } from '../adapters/context-files/index.js';
+import type { ContextFilesPort } from '../modules/project-context/ports.js';
+import { ProjectContextRepository } from '../modules/project-context/repository.js';
+import { ProjectContextService } from '../modules/project-context/service.js';
 import { DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
 
@@ -100,6 +106,8 @@ export interface ContainerOverrides {
   tokenizer?: Tokenizer;
   /** Contained reads over the clones — tests inject a `MockCloneReader`. */
   cloneReader?: CloneReader;
+  /** Discovery + contained reads of project-context documents — tests inject a `MockContextFiles`. */
+  contextFiles?: ContextFilesPort;
 }
 
 export class Container {
@@ -128,6 +136,9 @@ export class Container {
   private _pullsRepo?: PullsPort;
   private _settingsRepo?: SettingsPort;
   private _reposRepo?: ReposPort;
+  private _projectContextRepo?: ProjectContextRepository;
+  private _briefStore?: BriefStore;
+  private _projectContextService?: ProjectContextService;
   private _connectionTester?: ConnectionTester;
   private _repoIntel?: RepoIntel;
   private _intent?: IntentPort;
@@ -135,6 +146,7 @@ export class Container {
   private _repoIntelStore?: RepoIntelStore;
   private _codeParser?: CodeParser;
   private _cloneReader?: CloneReader;
+  private _contextFiles?: ContextFilesPort;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
@@ -182,6 +194,30 @@ export class Container {
 
   get reposRepo(): ReposPort {
     return (this._reposRepo ??= new RepoRepository(this.db));
+  }
+
+  /** Attached document paths of agents and skills (Project Context). */
+  get projectContextRepo(): ProjectContextRepository {
+    return (this._projectContextRepo ??= new ProjectContextRepository(this.db));
+  }
+
+  /** Stored PR briefs (SPEC-02): one JSON document per PR. */
+  get briefStore(): BriefStore {
+    return (this._briefStore ??= new BriefRepository(this.db));
+  }
+
+  /** Project Context use cases: listing, attachments, and the per-run resolver. */
+  get projectContextService(): ProjectContextService {
+    return (this._projectContextService ??= new ProjectContextService({
+      repos: this.reposRepo,
+      agents: this.agentsRepo,
+      skills: this.skillsRepo,
+      attachments: this.projectContextRepo,
+      files: this.contextFiles,
+      countTokens: (text) => this.tokenizer.count(text),
+      roots: this.config.projectContextRoots,
+      now: () => new Date(),
+    }));
   }
 
   /**
@@ -269,6 +305,12 @@ export class Container {
   get cloneReader(): CloneReader {
     if (this.overrides.cloneReader) return this.overrides.cloneReader;
     return (this._cloneReader ??= new FsCloneReader());
+  }
+
+  /** Working-copy discovery + reads for Project Context documents. */
+  get contextFiles(): ContextFilesPort {
+    if (this.overrides.contextFiles) return this.overrides.contextFiles;
+    return (this._contextFiles ??= new FsContextFiles());
   }
 
   private repoIntelDeps(): RepoIntelServiceDeps {

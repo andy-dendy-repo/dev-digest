@@ -11,6 +11,13 @@ export const s = {
     overflow: "hidden",
     background: "var(--bg-elevated)",
   } satisfies CSSProperties,
+  /** The brief target: accent outline; scroll margin keeps the card clear of the sticky PR header. */
+  fileCardFocused: {
+    outline: "2px solid var(--accent)",
+    scrollMarginTop: "var(--pr-header-h)",
+  } satisfies CSSProperties,
+  /** A diff row; the margin also clears the sticky Smart Diff group header above it. */
+  lineScrollMargin: { scrollMarginTop: "calc(var(--pr-header-h) + 56px)" } satisfies CSSProperties,
   fileHeader: {
     display: "flex",
     alignItems: "center",

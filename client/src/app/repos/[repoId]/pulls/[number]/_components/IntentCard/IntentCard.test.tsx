@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import type { PrIntentResponse } from "@devdigest/shared";
 import { renderWithProviders } from "@/test/render";
 import { PrProvider } from "../pr-context";
@@ -105,6 +105,28 @@ describe("IntentCard", () => {
     const { user } = renderCard({ status: "ready", intent: intentRecord() });
     await user.click(screen.getByRole("button", { name: "Re-derive" }));
     expect(h.mutate).toHaveBeenCalledWith("pr-1");
+  });
+
+  it("renders the optional footer inside the Intent card in every state, and nothing without one (SPEC-02 AC-3, AC-7)", () => {
+    const states: PrIntentResponse[] = [
+      { status: "none", intent: null },
+      { status: "failed", intent: null, reason: "timeout" },
+      { status: "ready", intent: intentRecord() },
+    ];
+    for (const response of states) {
+      h.response = response;
+      const withFooter = renderWithProviders(
+        <PrProvider value={{ prId: "pr-1", repoId: "repo-1", repoFullName: "acme/api", headSha: "abc123" }}>
+          <IntentCard prBody="Adds overrides." footer={<p>footer marker</p>} />
+        </PrProvider>,
+      );
+      expect(within(screen.getByRole("region", { name: "Intent" })).getByText("footer marker")).toBeInTheDocument();
+      withFooter.unmount();
+
+      renderCard(response);
+      expect(screen.queryByText("footer marker")).not.toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it("renders a scope line the model repeated twice, without React key warnings", () => {

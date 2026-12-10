@@ -113,10 +113,113 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+/** One "read this first" pointer: a file of the PR (or its blast map) and a line in it. */
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().min(1),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string(),
+  /** Facts the brief was built from; null when that input was missing. */
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
   risks: Risks,
-  history: PrHistory,
+  review_focus: z.array(ReviewFocusItem),
+  /** Not filled by the brief feature (prior PRs are out of scope). */
+  history: PrHistory.optional(),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+// ---- Brief inputs: what the model was given, and what was not available ----
+export const BriefInputName = z.enum([
+  'title',
+  'description',
+  'linked_issue',
+  'intent',
+  'blast_radius',
+  'diff_stats',
+  'project_context',
+]);
+export type BriefInputName = z.infer<typeof BriefInputName>;
+
+export const BriefInputStatus = z.enum(['used', 'truncated', 'missing', 'empty']);
+export type BriefInputStatus = z.infer<typeof BriefInputStatus>;
+
+/** Why an input is `missing`: codes only, never text. */
+export const BriefInputReason = z.enum([
+  'not_derived',
+  'deriving',
+  'derivation_failed',
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+  'unavailable',
+  'github_unreachable',
+]);
+export type BriefInputReason = z.infer<typeof BriefInputReason>;
+
+export const BriefInput = z.object({
+  input: BriefInputName,
+  status: BriefInputStatus,
+  reason: BriefInputReason.nullish(),
+  tokens: z.number().int(),
+});
+export type BriefInput = z.infer<typeof BriefInput>;
+
+/** A stored brief: the content plus how and for which head SHA it was made. */
+export const PrBriefRecord = PrBrief.extend({
+  head_sha: z.string(),
+  generated_at: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  /** null when the cost is unknown. */
+  cost_usd: z.number().nullable(),
+  inputs: z.array(BriefInput),
+  /** Project-context documents that were sent, after budget cuts. */
+  spec_paths: z.array(z.string()),
+  dropped: z.object({
+    risks: z.number().int(),
+    risk_refs: z.number().int(),
+    review_focus: z.number().int(),
+  }),
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;
+
+export const PrBriefStatus = z.enum(['none', 'generating', 'ready', 'stale']);
+export type PrBriefStatus = z.infer<typeof PrBriefStatus>;
+
+/** `GET|POST /pulls/:id/brief`. */
+export const PrBriefResponse = z.object({
+  status: PrBriefStatus,
+  brief: PrBriefRecord.nullable(),
+});
+export type PrBriefResponse = z.infer<typeof PrBriefResponse>;
+
+/** `error.details.reason` of a failed `POST /pulls/:id/brief`. */
+export const BriefFailureReason = z.enum([
+  'no_provider_key',
+  'timeout',
+  'provider_error',
+  'invalid_output',
+  'input_too_large',
+  'internal',
+]);
+export type BriefFailureReason = z.infer<typeof BriefFailureReason>;
+
+/**
+ * The model's answer. Deliberately no length, count or integer limits: those are enforced
+ * after the call, so an over-long answer never triggers a paid repair retry.
+ */
+export const PrBriefAnswer = z.object({
+  summary: z.string(),
+  risks: z.array(Risk),
+  review_focus: z.array(z.object({ file: z.string(), line: z.number(), reason: z.string() })),
+});
+export type PrBriefAnswer = z.infer<typeof PrBriefAnswer>;

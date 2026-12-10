@@ -18,6 +18,8 @@ export {
   formatSkillBlock,
   formatIntentBlock,
   INTENT_USAGE_RULES,
+  PROJECT_CONTEXT_RULES,
+  type ProjectContextDoc,
   type ReviewIntent,
   type SkillBlockInput,
   type PromptParts,
@@ -71,3 +73,7 @@ export { extractHunkHeaders } from './intent/hunks.js';
 export { buildIntentPrompt, type IntentPromptInput, type IntentPrompt } from './intent/prompt.js';
 export { deriveIntent, type DeriveIntentInput, type DeriveIntentResult } from './intent/derive.js';
 export { applyScopeFilter } from './review/scope.js';
+
+// PR Brief: prompt + the single structured call (SPEC-02).
+export { buildBriefPrompt, BRIEF_RULES, type BriefPromptInput, type BriefPrompt } from './brief/prompt.js';
+export { generateBrief, type GenerateBriefInput } from './brief/generate.js';

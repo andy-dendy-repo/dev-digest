@@ -7,10 +7,11 @@ import { DiffViewer, type DiffCommentApi, type DiffFindingApi } from "@/componen
 import { usePrComments, useCreatePrComment } from "@/lib/hooks/pulls";
 import { useSmartDiff } from "@/lib/hooks/smart-diff";
 import type { PrFile, ReviewRecord } from "@devdigest/shared";
-import { flaggedPaths, groupFilesByRole, hasReview } from "./helpers";
+import { flaggedPaths, groupFilesByRole, groupOfTarget, hasReview } from "./helpers";
 import { OrderToggle, type DiffOrder } from "./OrderToggle";
 import { SmartDiffGroup } from "./_components/SmartDiffGroup";
 import { useDiffFindings } from "./useDiffFindings";
+import { useDiffTarget, type DiffTarget } from "./useDiffTarget";
 import { s } from "./styles";
 
 interface DiffTabProps {
@@ -21,10 +22,13 @@ interface DiffTabProps {
   reviews: ReviewRecord[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** A Brief link's file (and line): opened, outlined and scrolled to. */
+  target?: DiffTarget | null;
 }
 
-export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, reviews, canComment, target }: DiffTabProps) {
   const t = useTranslations("prReview");
+  const tb = useTranslations("brief");
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
   const { data: smartDiff, isLoading: smartLoading } = useSmartDiff(prId);
@@ -63,6 +67,10 @@ export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTa
   };
 
   const groups = order === "smart" ? groupFilesByRole(files, smartDiff) : null;
+  const targetInDiff = target != null && files.some((f) => f.path === target.file);
+  const focusedPath = targetInDiff ? target.file : null;
+  const focusedRole = groups && focusedPath ? groupOfTarget(groups, focusedPath) : null;
+  useDiffTarget(target, targetInDiff && !(order === "smart" && smartLoading));
   let body: React.ReactNode;
   if (order === "smart" && smartLoading) {
     // Don't mount the flat list while grouping loads: the FileCards would remount (and lose state) once it arrives.
@@ -79,12 +87,13 @@ export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTa
             showFlagged={reviewed}
             commenting={commenting}
             findings={findings}
+            focusedPath={g.role === focusedRole ? focusedPath : null}
           />
         ))}
       </div>
     );
   } else {
-    body = <DiffViewer files={files} commenting={commenting} findings={findings} />;
+    body = <DiffViewer files={files} commenting={commenting} findings={findings} focusedPath={focusedPath} />;
   }
   const toggleCount = commentCount + findingCount;
 
@@ -111,6 +120,7 @@ export function DiffTab({ prId, filesCount, files, reviews, canComment }: DiffTa
         {t("diff.title", { count: filesCount })}
       </SectionLabel>
       {!reviewed && <p style={s.note}>{t("smartDiff.noReviewYet")}</p>}
+      {target && !targetInDiff && <p style={s.note}>{tb("notInDiff")}</p>}
       {body}
     </section>
   );

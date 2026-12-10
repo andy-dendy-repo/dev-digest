@@ -10,6 +10,7 @@ import type {
   DocFetcher,
   GitClient,
   GitHubClient,
+  Intent,
   IntentFailureReason,
   LLMProvider,
   LinkedRef,
@@ -84,7 +85,19 @@ export type ForReviewResult =
   | { origin: 'stored' | 'stale' | 'derived'; intent: ReviewIntent; record: PrIntentRecord }
   | { origin: 'unavailable'; reason: IntentFailureReason };
 
+/** Read-only view of the stored intent (no derivation is ever started). */
+export interface IntentPeek {
+  status: 'ready' | 'stale' | 'deriving' | 'failed' | 'none';
+  /** Present for `ready` and `stale`. */
+  intent?: Intent;
+}
+
 export interface IntentPort {
+  /**
+   * The stored intent without side effects: `deriving` while a derivation is in flight, `none`
+   * when nothing is stored. Never calls a model and never starts a derivation.
+   */
+  peek(workspaceId: string, prId: string): Promise<IntentPeek>;
   /** Stored intent, or `deriving` (a background derivation was started when there was none). */
   get(workspaceId: string, prId: string, log?: IntentLogger): Promise<PrIntentResponse>;
   /** Joins an in-flight derivation or starts one; answers `deriving`. */

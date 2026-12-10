@@ -12,6 +12,7 @@ import { SkillTypeBadge } from "@/components/skills/SkillTypeBadge";
 import { useUpdateSkill } from "@/lib/hooks/skills";
 import { useConfirmEnable } from "@/app/skills/_components/SkillCard";
 import { ConfigTab } from "./_components/ConfigTab";
+import { ContextTab } from "./_components/ContextTab";
 import { PreviewTab } from "./_components/PreviewTab";
 import { VersionsTab } from "./_components/VersionsTab";
 import { TABS } from "./constants";
@@ -27,6 +28,7 @@ export function SkillEditor({ skill, tab, onTab }: { skill: Skill; tab: string; 
 
   let body: React.ReactNode;
   if (tab === "preview") body = <PreviewTab body={draft.body} />;
+  else if (tab === "context") body = <ContextTab skill={skill} />;
   else if (tab === "versions") body = <VersionsTab skill={skill} dirty={isDirty(skill, draft)} />;
   else body = <ConfigTab skill={skill} draft={draft} onChange={setDraft} />;
 

@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { CloneReader, WalkResult } from '../modules/repo-intel/ports.js';
+import type { ContextFilesPort, ContextReadResult } from '../modules/project-context/ports.js';
 import type {
   LLMProvider,
   ModelInfo,
@@ -450,5 +451,35 @@ export class MockCloneReader implements CloneReader {
   async walk(_clonePath: string): Promise<WalkResult> {
     const files = Object.keys(this.files).sort();
     return { files, stats: { totalCandidates: files.length, skippedTooLarge: 0, bounded: 0 } };
+  }
+}
+
+// ---------- Mock context files (project-context) ----------
+/**
+ * In-memory `ContextFilesPort`: `files` maps repo-relative paths to contents
+ * (or a refusal reason), for any root. `list` applies `match` to every path;
+ * `read` returns `missing` for unknown paths.
+ */
+export class MockContextFiles implements ContextFilesPort {
+  public reads: string[] = [];
+
+  constructor(
+    private files: Record<string, string | { reason: Exclude<ContextReadResult, { ok: true }>['reason'] }> = {},
+  ) {}
+
+  async list(
+    _root: string,
+    opts: { match: (relPath: string) => boolean; excludedDirs: readonly string[] },
+  ): Promise<{ path: string; sizeBytes: number }[] | null> {
+    return Object.entries(this.files)
+      .filter(([path]) => opts.match(path))
+      .map(([path, v]) => ({ path, sizeBytes: typeof v === 'string' ? Buffer.byteLength(v) : 0 }));
+  }
+
+  async read(_root: string, rel: string): Promise<ContextReadResult> {
+    this.reads.push(rel);
+    const v = this.files[rel];
+    if (v === undefined) return { ok: false, reason: 'missing' };
+    return typeof v === 'string' ? { ok: true, text: v } : { ok: false, reason: v.reason };
   }
 }

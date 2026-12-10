@@ -26,6 +26,14 @@ describe("client next-intl namespaces", () => {
   });
 
   it("sends only those namespaces", () => {
-    expect(pickClientMessages({ agents: { a: "A" }, brief: { b: "B" } })).toEqual({ agents: { a: "A" } });
+    expect(pickClientMessages({ agents: { a: "A" }, eval: { b: "B" } })).toEqual({ agents: { a: "A" } });
+  });
+
+  it("includes the brief namespace (SPEC-02 AC-84: the PR Brief UI reads it)", () => {
+    expect(CLIENT_NAMESPACES).toContain("brief");
+    expect(pickClientMessages({ agents: { a: "A" }, brief: { b: "B" } })).toEqual({
+      agents: { a: "A" },
+      brief: { b: "B" },
+    });
   });
 });

@@ -1,0 +1,228 @@
+{
+  "name": "PR #482 brief: Review focus opens Files changed at the line, caller refs stay put",
+  "description": "Open PR #482 (brief seeded by server/src/db/seed-brief.ts, no model call): the PR Brief section shows the summary, the 'Generated without' banner (blast radius has no data) and Risk areas; the Intent/Blast row is one column below 960 px and two above; a click on a Review focus item opens Files changed with the src/config.ts card outlined (accent), focused and scrolled to the exact line; Back returns to the Overview; a risk ref to a file the PR does not change shows 'File not in this PR's diff' and stays on the Overview. PR #483 has no brief and offers Generate brief, which the flow never clicks. Read-only seeded data. Assumes a freshly-seeded DB (see e2e/README.md). The first step sleeps 25 s because the API's global limit (120 requests/min per IP) is nearly used up by flows 01-13 (see e2e/INSIGHTS.md).",
+  "steps": [
+    {
+      "cmd": [
+        "wait",
+        "25000"
+      ],
+      "label": "let the API's global 120 requests/min window reset: flows 01-13 already use nearly all of it from one IP"
+    },
+    {
+      "cmd": [
+        "open",
+        "{BASE}/"
+      ],
+      "label": "load the app root"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "/pulls"
+      ],
+      "label": "land on the PR list"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Add rate limiting to public API endpoints"
+      ],
+      "label": "seeded PR #482 row has loaded"
+    },
+    {
+      "cmd": [
+        "find",
+        "text",
+        "Add rate limiting to public API endpoints",
+        "click"
+      ],
+      "label": "open the PR #482 row"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "/pulls/482"
+      ],
+      "label": "navigate to the PR detail route"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--load",
+        "networkidle"
+      ],
+      "label": "PR detail data settles"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "PR BRIEF"
+      ],
+      "label": "the PR Brief section renders (label is CSS-uppercased)"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Adds a token-bucket rate limiter to the public API"
+      ],
+      "label": "the seeded summary renders"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Generated without"
+      ],
+      "label": "the banner lists the missing blast-radius input"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "RISK AREAS"
+      ],
+      "label": "the Risk areas list renders (label is CSS-uppercased)"
+    },
+    {
+      "cmd": [
+        "eval",
+        "(() => { const row = document.querySelector('[data-brief-row]'); const cols = (w) => { row.style.width = w; return getComputedStyle(row).gridTemplateColumns.split(' ').length; }; const out = 'narrow:' + cols('900px') + '|wide:' + cols('1000px'); row.style.width = ''; return out; })()"
+      ],
+      "assert": {
+        "stdoutIncludes": "narrow:1|wide:2"
+      },
+      "label": "grid stacks below 960 px, two columns above"
+    },
+    {
+      "cmd": [
+        "find",
+        "text",
+        "src/config.ts:14",
+        "click"
+      ],
+      "label": "click the first Review focus item"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "tab=diff"
+      ],
+      "label": "Files changed tab is active in the URL"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "requestsPerMinute: 120"
+      ],
+      "label": "the seeded config.ts hunk renders"
+    },
+    {
+      "cmd": [
+        "eval",
+        "(() => { const c = [...document.querySelectorAll('[data-diff-file]')].find((e) => e.dataset.diffFile === 'src/config.ts'); const r = c.querySelector('[data-new-line=\"14\"]').getBoundingClientRect(); return 'outline:' + c.style.outline + '|focused:' + (document.activeElement === c) + '|inview:' + (r.top >= 0 && r.bottom <= window.innerHeight); })()"
+      ],
+      "assert": {
+        "stdoutIncludes": "outline:2px solid var(--accent)|focused:true|inview:true"
+      },
+      "label": "the target card is outlined, focused and scrolled to line 14"
+    },
+    {
+      "cmd": [
+        "eval",
+        "history.back()"
+      ],
+      "label": "Back returns to the Overview"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "PR BRIEF"
+      ],
+      "label": "the brief is shown again after Back"
+    },
+    {
+      "cmd": [
+        "find",
+        "text",
+        "src/api/billing.ts:30",
+        "click"
+      ],
+      "label": "click the risk ref to a file the PR does not change"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "File not in this PR's diff"
+      ],
+      "label": "a status explains the file is outside the diff"
+    },
+    {
+      "cmd": [
+        "eval",
+        "String(location.search.includes('tab=diff'))"
+      ],
+      "assert": {
+        "stdoutIncludes": "false"
+      },
+      "label": "no navigation happened"
+    },
+    {
+      "cmd": [
+        "open",
+        "{BASE}/"
+      ],
+      "label": "back to the app root"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "/pulls"
+      ],
+      "label": "land on the PR list"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Add per-tenant rate-limit overrides"
+      ],
+      "label": "seeded PR #483 row has loaded"
+    },
+    {
+      "cmd": [
+        "find",
+        "text",
+        "Add per-tenant rate-limit overrides",
+        "click"
+      ],
+      "label": "open the PR #483 row (no seeded brief)"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--url",
+        "/pulls/483"
+      ],
+      "label": "navigate to the PR detail route"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "Generate brief"
+      ],
+      "label": "the empty state offers Generate brief (never clicked: no model call)"
+    }
+  ]
+}

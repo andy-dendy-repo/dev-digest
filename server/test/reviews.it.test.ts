@@ -393,6 +393,7 @@ d('A2 reviews + agents (Testcontainers pg)', () => {
             forReview,
             get: async () => ({ status: 'deriving', intent: null }),
             rederive: async () => ({ status: 'deriving', intent: null }),
+            peek: async () => ({ status: 'deriving' }),
           },
         },
       });

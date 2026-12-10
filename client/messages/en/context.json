@@ -1,24 +1,63 @@
 {
-  "title": "Project Context",
-  "chunks": "{count} chunks",
-  "reindex": "Re-index",
-  "indexing": "Indexing…",
-  "resync": "Resync",
-  "resyncing": "Resyncing…",
-  "indexStatus": "Index status: {status}",
-  "loadError": "Couldn’t load specs",
-  "kb": "{kb}kb",
-  "empty": {
-    "title": "No spec files yet",
-    "body": "Drop your PRDs, tech specs, and acceptance criteria under .devdigest/specs/. Every agent and the PR brief read them as grounding context."
+  "meta": { "title": "Project Context" },
+  "page": {
+    "crumb": "Project Context",
+    "title": "Project Context",
+    "roots": "Searching {roots}",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "loadError": "Couldn’t load the project documents",
+    "listLabel": "Project documents",
+    "tokens": "{count} tok",
+    "noTokens": "—",
+    "selectHint": "Select a document to preview it.",
+    "usedBy": "Used by {count, plural, one {# agent} other {# agents}}",
+    "footer": "Indexed: {files, plural, one {# file} other {# files}} · {tokens, number} tokens total · last {when}",
+    "capNotice": "Showing the first {count} documents. Narrow PROJECT_CONTEXT_ROOTS to list the rest.",
+    "cloning": {
+      "title": "This repository is still being cloned",
+      "body": "Project documents are read from the repository’s working copy. They appear here once the clone finishes. Use Refresh to check again."
+    },
+    "empty": {
+      "title": "No project documents found",
+      "body": "Add markdown files under specs/, docs/ or insights/ (searched: {roots}). Attach them to agents and skills so reviews follow them."
+    }
   },
-  "mode": {
-    "preview": "preview",
-    "edit": "edit"
+  "preview": {
+    "loading": "Loading document…",
+    "unavailable": "This document is unavailable. It may have been moved or deleted."
   },
-  "editor": {
-    "loadError": "Couldn’t load spec",
-    "save": "Save",
-    "saving": "Saving…"
+  "type": {
+    "specs": "specs",
+    "docs": "docs",
+    "insights": "insights"
+  },
+  "attachments": {
+    "title": "Project context",
+    "attachedCount": "{attached} of {total} attached",
+    "filterPlaceholder": "Filter documents…",
+    "noMatch": "No documents match the filter.",
+    "empty": "No documents found in this repository.",
+    "orderHint": "Attached documents are injected in this order. Drag a handle, or press Alt + ↑ / ↓ on it.",
+    "toggleLabel": "Attach {path}",
+    "moveHandle": "Reorder {path}",
+    "preview": "Preview",
+    "previewLabel": "Preview {path}",
+    "close": "Close",
+    "missing": "missing",
+    "missingTitle": "This file no longer exists in the repository. Uncheck it to remove it.",
+    "tokensFooter": "≈ {count} tokens",
+    "untrustedNote": "Injected as an untrusted block (## Project context) into every run.",
+    "capNotice": "The repository has more documents than the listing shows; attached documents beyond the first {count} are not marked.",
+    "noRepo": "Select a repository to choose project context documents.",
+    "loadError": "Couldn’t load project context",
+    "saveError": "Couldn’t save the attached documents. The list was reset to what is saved.",
+    "cloning": "This repository is still being cloned. Documents appear once it finishes."
+  },
+  "skill": {
+    "title": "Project context to use",
+    "inheritNote": "Any agent using this skill inherits these documents.",
+    "usedBy": "Used by {count, plural, one {# agent} other {# agents}}",
+    "serializesAs": "Serializes as"
   }
 }
