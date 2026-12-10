@@ -112,6 +112,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
               files={pr.files}
               reviews={d.reviews}
               canComment={pr.status === "open"}
+              target={d.diffTarget}
             />
           )}
         </div>

@@ -5,8 +5,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { ReviewFocusItem } from "@devdigest/shared";
-import { BriefFileRef } from "../BriefFileRef";
-import { useBriefFileOpen } from "../BriefFileRef/useBriefFileOpen";
+import { BriefFileRef, useBriefFileOpen } from "../BriefFileRef";
 import { s } from "./styles";
 
 const SKELETON_ROWS = [0, 1, 2, 3] as const;

@@ -37,3 +37,21 @@ export function diffTargetHref(
   else params.set("line", String(line));
   return `/repos/${repoId}/pulls/${number}?${params}`;
 }
+
+/** Switch tab: other params stay, but a Brief link's `file`/`line` target ends with the tab. */
+export function tabHref(repoId: string, number: string | number, search: { toString(): string }, tab: string): string {
+  const params = new URLSearchParams(search.toString());
+  params.set("tab", tab);
+  params.delete("file");
+  params.delete("line");
+  return `/repos/${repoId}/pulls/${number}?${params}`;
+}
+
+/** The Brief link target from the URL: `file`, and `line` only when a positive integer. */
+export function parseDiffTarget(search: { get(key: string): string | null }): { file: string; line: number | null } | null {
+  const file = search.get("file");
+  if (!file) return null;
+  const raw = search.get("line");
+  const line = raw != null && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
+  return { file, line };
+}

@@ -6,9 +6,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { Risk } from "@devdigest/shared";
-import { BriefFileRef } from "../BriefFileRef";
-import { parseBriefRef } from "../BriefFileRef/helpers";
-import { useBriefFileOpen } from "../BriefFileRef/useBriefFileOpen";
+import { BriefFileRef, parseBriefRef, useBriefFileOpen } from "../BriefFileRef";
 import { KIND_ICON, SEVERITY_META } from "./constants";
 import { s } from "./styles";
 
