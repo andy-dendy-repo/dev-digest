@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
+import { parseUnifiedDiff, prepareDiff, stripIgnoredFiles } from './diff.js';
 
 /**
  * Sanity test for the self-authored unified-diff parser (agent-runner cannot
@@ -109,5 +109,90 @@ diff --git a/.github/workflows/devdigest-review.yml b/.github/workflows/devdiges
 
   it('is a no-op when nothing is ignored', () => {
     expect(stripIgnoredFiles(FIXTURE_DIFF_RAW)).toBe(FIXTURE_DIFF_RAW);
+  });
+});
+
+describe('parseUnifiedDiff: hunk content is never read as a header', () => {
+  it('an added line starting with "++ " does not change the file path', () => {
+    const diff = parseUnifiedDiff(
+      ['diff --git a/src/a.c b/src/a.c', '--- a/src/a.c', '+++ b/src/a.c', '@@ -1,1 +1,3 @@', ' ok();', '+evil();', '+++ b/other.c', ''].join('\n'),
+    );
+    expect(diff.files.map((f) => f.path)).toEqual(['src/a.c']);
+    expect(diff.files[0]!.additions).toBe(2);
+    expect(diff.files[0]!.hunks[0]!.newLineNumbers).toEqual([1, 2, 3]);
+  });
+
+  it('a removed line starting with "-- " counts as a deletion, not as a context line', () => {
+    const diff = parseUnifiedDiff(
+      ['diff --git a/q.sql b/q.sql', '--- a/q.sql', '+++ b/q.sql', '@@ -1,3 +1,1 @@', '--- old comment', '---', ' SELECT 1;', ''].join('\n'),
+    );
+    expect(diff.files[0]!.deletions).toBe(2);
+    expect(diff.files[0]!.hunks[0]!.newLineNumbers).toEqual([1]);
+  });
+
+  it('"\\ No newline at end of file" does not widen the covered range', () => {
+    const diff = parseUnifiedDiff(
+      ['diff --git a/a b/a', '--- a/a', '+++ b/a', '@@ -1 +1 @@', '-x', '\\ No newline at end of file', '+y', '\\ No newline at end of file', ''].join('\n'),
+    );
+    expect(diff.files[0]!.hunks[0]!.newLineNumbers).toEqual([1]);
+  });
+});
+
+describe('prepareDiff', () => {
+  const section = (path: string, quoted = false) => {
+    const a = quoted ? `"a/${path}"` : `a/${path}`;
+    const b = quoted ? `"b/${path}"` : `b/${path}`;
+    return [`diff --git ${a} ${b}`, `--- ${a}`, `+++ ${b}`, '@@ -1,1 +1,2 @@', ' keep', '+change'];
+  };
+
+  it('decodes git-quoted paths in the file list and in the raw text', () => {
+    const { diff } = prepareDiff([...section('src/caf\\303\\251.ts', true), ''].join('\n'));
+    expect(diff.files.map((f) => f.path)).toEqual(['src/café.ts']);
+    // reviewer-core's sliceDiff matches the path against the raw header (map-reduce).
+    expect(diff.raw).toContain('diff --git a/src/café.ts b/src/café.ts');
+  });
+
+  it('keeps control characters in a quoted path escaped, so a path cannot add diff lines', () => {
+    const { diff } = prepareDiff([...section('src/a\\nb.ts', true), ''].join('\n'));
+    expect(diff.files.map((f) => f.path)).toEqual(['src/a\\nb.ts']);
+    expect(diff.raw.split('\n')).toHaveLength(7);
+  });
+
+  it('is not fooled by a directory name that looks like a second " b/" path', () => {
+    const { diff, skipped } = prepareDiff([...section('src/x b/.devdigest/runner/y.ts'), ''].join('\n'));
+    expect(diff.files.map((f) => f.path)).toEqual(['src/x b/.devdigest/runner/y.ts']);
+    expect(skipped).toEqual([]);
+  });
+
+  it('reviews other workflows and the agent config; skips only the bundle and the generated workflow', () => {
+    const { diff, skipped } = prepareDiff(
+      [
+        ...section('.github/workflows/deploy.yml'),
+        ...section('.devdigest/agents/security.yaml'),
+        ...section('.devdigest/runner/index.js'),
+        ...section('.github/workflows/devdigest-review.yml'),
+        '',
+      ].join('\n'),
+    );
+    expect(diff.files.map((f) => f.path)).toEqual(['.github/workflows/deploy.yml', '.devdigest/agents/security.yaml']);
+    expect(skipped).toEqual(['.devdigest/runner/index.js', '.github/workflows/devdigest-review.yml']);
+    expect(diff.raw).not.toContain('runner/index.js');
+  });
+
+  it('keeps a file moved out of an ignored path', () => {
+    const { diff, skipped } = prepareDiff(
+      ['diff --git a/.devdigest/runner/x.ts b/src/x.ts', 'similarity index 90%', 'rename from .devdigest/runner/x.ts', 'rename to src/x.ts', '--- a/.devdigest/runner/x.ts', '+++ b/src/x.ts', '@@ -1,1 +1,2 @@', ' a', '+b', ''].join('\n'),
+    );
+    expect(diff.files.map((f) => f.path)).toEqual(['src/x.ts']);
+    expect(skipped).toEqual([]);
+  });
+
+  it('names deleted files: grounding has no new-side line for them', () => {
+    const { diff, deleted } = prepareDiff(
+      ['diff --git a/auth.ts b/auth.ts', 'deleted file mode 100644', '--- a/auth.ts', '+++ /dev/null', '@@ -1,2 +0,0 @@', '-a', '-b', ''].join('\n'),
+    );
+    expect(deleted).toEqual(['auth.ts']);
+    expect(diff.files).toEqual([]);
+    expect(diff.raw).toContain('-a'); // the model still sees the deletion in single-pass
   });
 });

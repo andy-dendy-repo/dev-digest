@@ -19,7 +19,8 @@ const USER_AGENT = 'devdigest-agent-runner';
 
 function authHeaders(token: string, accept: string): Record<string, string> {
   return {
-    Authorization: `Bearer ${token}`,
+    // An empty `Bearer ` is rejected even for public repos; no header is not.
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     Accept: accept,
     'X-GitHub-Api-Version': API_VERSION,
     'User-Agent': USER_AGENT,
@@ -78,7 +79,7 @@ export async function postGithubReview(
 
   // GitHub rejects the WHOLE review with a 422 if ANY inline comment targets a
   // file whose diff it can't resolve (e.g. "diff too large" for a huge file).
-  // `stripIgnoredFiles` removes our own bundle, but a genuinely large file in a
+  // `prepareDiff` removes our own bundle, but a genuinely large file in a
   // normal PR could still trip this — so degrade gracefully to a body-only
   // review. Every finding is already in `payload.body`; only the inline anchors
   // are lost, which beats posting nothing.
