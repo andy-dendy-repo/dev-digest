@@ -27,9 +27,10 @@ flowchart TD
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
-  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills)"]
-  SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview · versions)"]
+  AGENTS["/agents"] --> AGENT["/agents/:id<br/>editor (config · skills · context)"]
+  SKILLS["/skills<br/>skill cards · create · import"] --> SKILL["/skills/:id<br/>editor (config · preview · versions · context)"]
   CONV["/repos/:repoId/conventions<br/>extract · accept/reject · skill modal"] -->|"creates a skill"| SKILLS
+  CTX["/repos/:repoId/context<br/>documents · preview · used by"]
   SETTINGS["/settings/:section<br/>API keys · models"]
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
@@ -37,6 +38,7 @@ flowchart TD
   AGENTS -->|"/agents · /agents/:id · /agents/:id/skills"| API
   SKILLS -->|"/skills · /skills/:id · POST /skills/import/preview"| API
   CONV -->|"/repos/:id/conventions(/extract · /skill-draft · /skill) · PATCH /conventions/:id"| API
+  CTX -->|"GET /repos/:id/context(/document) · GET|PUT /agents/:id/context · /skills/:id/context"| API
   SETTINGS -->|"/settings · /providers"| API
 ```
 

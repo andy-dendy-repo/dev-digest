@@ -78,3 +78,8 @@ export function groupFilesByRole(files: PrFile[], smartDiff?: SmartDiff): RoleGr
 export function hasReview(reviews: ReviewRecord[]): boolean {
   return reviews.some((r) => r.kind === "review");
 }
+
+/** The role group that contains `path`, or null when no group does. */
+export function groupOfTarget(groups: readonly RoleGroup[], path: string): SmartDiffRole | null {
+  return groups.find((g) => g.files.some((f) => f.path === path))?.role ?? null;
+}

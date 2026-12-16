@@ -76,3 +76,45 @@ describe("FileCard findings", () => {
     expect(screen.queryByText("blocker")).not.toBeInTheDocument();
   });
 });
+
+describe("FileCard brief target (SPEC-02 AC-74, AC-75, AC-77, AC-78)", () => {
+  const BIG = { path: "src/big.ts", additions: 300, deletions: 0, patch: PATCH } as unknown as PrFile;
+
+  it("a file over 200 changed lines starts collapsed, and forceOpen opens it regardless of that rule", () => {
+    const { unmount } = renderWithProviders(<FileCard file={BIG} />);
+    expect(screen.queryByText("const b = retry();")).not.toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(<FileCard file={BIG} forceOpen />);
+    expect(screen.getByText("const b = retry();")).toBeInTheDocument();
+  });
+
+  it("focused outlines the card with the accent colour and makes it programmatically focusable", () => {
+    const { container, rerender } = renderWithProviders(<FileCard file={FILE} />);
+    const card = () => container.querySelector<HTMLElement>('[data-diff-file="src/retry.ts"]')!;
+    expect(card().style.outline).not.toContain("var(--accent)");
+    expect(card()).not.toHaveAttribute("tabindex");
+
+    rerender(<FileCard file={FILE} focused />);
+    expect(card().style.outline).toContain("2px solid var(--accent)");
+    expect(card()).toHaveAttribute("tabindex", "-1");
+    card().focus();
+    expect(card()).toHaveFocus();
+  });
+
+  it("marks each row that has a new-side line with data-new-line, and no deleted row", () => {
+    const withDeletion = {
+      path: "src/gone.ts",
+      additions: 0,
+      deletions: 1,
+      patch: ["@@ -1,2 +1,1 @@", " keep", "-gone"].join("\n"),
+    } as unknown as PrFile;
+    const first = renderWithProviders(<FileCard file={FILE} />);
+    const newLines = [...first.container.querySelectorAll("[data-new-line]")].map((el) => el.getAttribute("data-new-line"));
+    expect(newLines).toEqual(["1", "2", "3"]);
+    first.unmount();
+
+    const second = renderWithProviders(<FileCard file={withDeletion} />);
+    expect([...second.container.querySelectorAll("[data-new-line]")].map((el) => el.getAttribute("data-new-line"))).toEqual(["1"]);
+  });
+});

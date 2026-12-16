@@ -81,7 +81,14 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
         />
 
         <div style={s.body}>
-          {d.tab === "overview" && <OverviewTab prBody={pr.body} />}
+          {d.tab === "overview" && (
+            <OverviewTab
+              prBody={pr.body}
+              reviews={reviews}
+              changedPaths={pr.files.map((f) => f.path)}
+              onOpenFile={d.openInDiff}
+            />
+          )}
 
           {d.tab === "findings" && (
             <FindingsTab
@@ -105,6 +112,7 @@ export function PrDetailView({ repoId, number }: { repoId: string; number: strin
               files={pr.files}
               reviews={d.reviews}
               canComment={pr.status === "open"}
+              target={d.diffTarget}
             />
           )}
         </div>

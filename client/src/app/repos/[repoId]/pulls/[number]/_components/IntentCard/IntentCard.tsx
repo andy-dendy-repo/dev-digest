@@ -1,7 +1,7 @@
 /* IntentCard — what this PR is for (M3): intent, scope, confidence, provenance. */
 "use client";
 
-import React from "react";
+import React, { type ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, SectionLabel, Skeleton } from "@devdigest/ui";
@@ -36,7 +36,17 @@ function FailureMessage({ reason }: { reason: IntentFailureReason }) {
   );
 }
 
-export function IntentCard({ prBody }: { prBody: string | null | undefined }) {
+export function IntentCard({
+  prBody,
+  footer,
+  flush,
+}: {
+  prBody: string | null | undefined;
+  /** Extra content under a divider inside the card, in every state (the brief's Risk areas). */
+  footer?: ReactNode;
+  /** Sits in a grid row that supplies the spacing: no bottom margin. */
+  flush?: boolean;
+}) {
   const t = useTranslations("prReview");
   const { prId } = usePrContext();
   const { data, isError, refetch } = usePrIntent(prId);
@@ -53,7 +63,7 @@ export function IntentCard({ prBody }: { prBody: string | null | undefined }) {
   );
 
   return (
-    <section style={s.card} aria-label={t("intent.title")}>
+    <section style={flush ? s.cardFlush : s.card} aria-label={t("intent.title")}>
       <SectionLabel icon="Target" right={view.state === "ready" ? rederiveButton : undefined}>
         {t("intent.title")}
       </SectionLabel>
@@ -99,6 +109,8 @@ export function IntentCard({ prBody }: { prBody: string | null | undefined }) {
       )}
 
       {(view.state === "ready" || view.state === "stale") && <ReadyBody record={view.record} prBody={prBody} />}
+
+      {footer && <div style={s.footerSlot}>{footer}</div>}
     </section>
   );
 }

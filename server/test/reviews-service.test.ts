@@ -14,6 +14,7 @@ import type {
   ReviewRepoRef,
 } from '../src/modules/reviews/domain.js';
 import type { IntentPort } from '../src/modules/intent/ports.js';
+import type { ResolvedProjectContext } from '../src/modules/project-context/ports.js';
 import type {
   Logger,
   NewReview,
@@ -226,8 +227,21 @@ const noIntent: Pick<IntentPort, 'forReview'> = {
   forReview: async () => ({ origin: 'unavailable', reason: 'no_provider_key' }),
 };
 
+/**
+ * SPEC-01 T8 — the executor's new dependency `projectContext: Pick<ProjectContextService, 'forRun'>`
+ * (`forRun(workspaceId, repoId, agentId) → ResolvedProjectContext`). Default: nothing attached.
+ */
+type ForRun = (workspaceId: string, repoId: string, agentId: string) => Promise<ResolvedProjectContext>;
+const noProjectContext: { forRun: ForRun } = { forRun: async () => ({ docs: [], skipped: [] }) };
+
 function makeExecutor(
-  opts: { llm?: LLMProvider; git?: MockGitClient; skills?: Skill[]; intent?: Pick<IntentPort, 'forReview'> } = {},
+  opts: {
+    llm?: LLMProvider;
+    git?: MockGitClient;
+    skills?: Skill[];
+    intent?: Pick<IntentPort, 'forReview'>;
+    projectContext?: { forRun: ForRun };
+  } = {},
 ) {
   const runs = new FakeRuns();
   const uow = new FakeUow();
@@ -244,6 +258,7 @@ function makeExecutor(
     runBus,
     skills: { effectiveForAgent: async (agentId) => (agentId === 'agent-1' ? (opts.skills ?? []) : []) },
     intent: opts.intent ?? noIntent,
+    projectContext: opts.projectContext ?? noProjectContext,
     countTokens: (text) => text.length,
   });
   return { executor, runs, uow, pulls, runBus, llm };
@@ -519,10 +534,8 @@ describe('ReviewRunExecutor × intent (M3)', () => {
       expect(trace.prompt_assembly.section_tokens?.intent).toBeGreaterThan(0);
       // the out-of-scope nit was dropped by the scope filter and counted
       expect(trace.stats.scope_filtered).toBe(1);
-      // docs that were read (used or truncated) — not the issue, not the unavailable one
-      expect([...(trace.specs_read as string[])].sort()).toEqual(
-        ['https://docs.example.com/design', 'specs/rate-limit.md'].sort(),
-      );
+      // AC-64: intent document refs stay with the PR intent, never in specs_read
+      expect(trace.specs_read).toEqual([]);
       // the pre-work step is in each run's own log, fanned out
       expect(trace.log.some((l) => l.msg.startsWith('Resolving PR intent'))).toBe(true);
       expect(trace.log.some((l) => /^Intent: stored/.test(l.msg))).toBe(true);
@@ -593,6 +606,147 @@ describe('ReviewRunExecutor × intent (M3)', () => {
     // the executor never logs the classifier's call (the intent service does, under its own label)
     expect(entries.some((e) => (e.msg ?? '').includes('llm_call: intent_classifier'))).toBe(false);
     expect(reviewCalls[0]!.msg).not.toContain('intent_classifier');
+  });
+});
+
+// ---------------------------------------------------------------- SPEC-01 project context
+
+const CTX_A = { path: 'specs/auth.md', text: 'Module api/ never imports db/ directly.', tokens: 39, from: 'agent' as const, skillName: null };
+const CTX_B = { path: 'docs/style.md', text: 'Use named exports.', tokens: 18, from: 'skill' as const, skillName: 'house-style' };
+const CTX_SKIPPED = { path: 'docs/gone.md', reason: 'missing' as const };
+
+function fakeProjectContext(result: ResolvedProjectContext) {
+  const calls: string[][] = [];
+  return {
+    calls,
+    projectContext: {
+      forRun: async (...args: string[]) => {
+        calls.push(args);
+        return result;
+      },
+    },
+  };
+}
+
+describe('ReviewRunExecutor × project context (SPEC-01)', () => {
+  it('docs reach the prompt in order; trace has specs_read/specs_detail/specs_skipped; log has skip + summary lines (AC-39,40,45,46,47,51,55,57,61)', async () => {
+    const ctx = fakeProjectContext({ docs: [CTX_A, CTX_B], skipped: [CTX_SKIPPED] });
+    const llm = new MockLLMProvider('openai', { structured: REVIEW });
+    const { executor, uow } = makeExecutor({ llm, projectContext: ctx.projectContext });
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+
+    // resolved against the PR's repository for this agent (AC-61)
+    expect(ctx.calls).toEqual([[WS, PULL.repoId, 'agent-1']]);
+
+    const [req] = structuredRequests(llm);
+    const user = req!.messages[1]!.content;
+    expect(user).toContain('## Project context\n<untrusted source="doc:specs/auth.md">');
+    expect(user.indexOf('doc:specs/auth.md')).toBeLessThan(user.indexOf('doc:docs/style.md'));
+    expect(user).toContain(CTX_B.text);
+    expect(user).not.toContain('docs/gone.md');
+
+    const trace = uow.traces.get('run-1')!;
+    expect(trace.specs_read).toEqual(['specs/auth.md', 'docs/style.md']);
+    expect(trace.prompt_assembly.specs_detail).toEqual([
+      expect.objectContaining({ path: 'specs/auth.md', tokens: 39, from: 'agent' }),
+      expect.objectContaining({ path: 'docs/style.md', tokens: 18, from: 'skill', skill_name: 'house-style' }),
+    ]);
+    expect(trace.specs_skipped).toEqual([{ path: 'docs/gone.md', reason: 'missing' }]);
+    expect(trace.prompt_assembly.section_tokens?.specs).toBeGreaterThan(0);
+
+    const msgs = trace.log.map((l) => l.msg);
+    expect(msgs).toContain('Project context: skipped docs/gone.md (missing)');
+    expect(msgs).toContain('Project context: 2 document(s), 57 tok');
+  });
+
+  it('no docs: no Project context section, no detail, prompt unchanged (AC-48)', async () => {
+    const llm = new MockLLMProvider('openai', { structured: REVIEW });
+    const { executor, uow } = makeExecutor({ llm, projectContext: fakeProjectContext({ docs: [], skipped: [] }).projectContext });
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+
+    const [req] = structuredRequests(llm);
+    expect(req!.messages[1]!.content).not.toContain('## Project context');
+    const trace = uow.traces.get('run-1')!;
+    expect(trace.prompt_assembly.specs).toBeNull();
+    expect(trace.prompt_assembly.specs_detail).toBeUndefined();
+    expect(trace.specs_read).toEqual([]);
+    expect(trace.log.some((l) => l.msg.startsWith('Project context: ') && l.msg.includes('document(s)'))).toBe(false);
+  });
+
+  it('every attached doc skipped: no section, skips still recorded and logged (AC-44,45,46,48)', async () => {
+    const llm = new MockLLMProvider('openai', { structured: REVIEW });
+    const ctx = fakeProjectContext({ docs: [], skipped: [CTX_SKIPPED, { path: 'docs/big.md', reason: 'over_limit' }] });
+    const { executor, uow } = makeExecutor({ llm, projectContext: ctx.projectContext });
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+
+    expect(structuredRequests(llm)[0]!.messages[1]!.content).not.toContain('## Project context');
+    const trace = uow.traces.get('run-1')!;
+    expect(trace.specs_read).toEqual([]);
+    expect(trace.specs_skipped).toEqual([CTX_SKIPPED, { path: 'docs/big.md', reason: 'over_limit' }]);
+    expect(trace.log.map((l) => l.msg)).toContain('Project context: skipped docs/big.md (over_limit)');
+  });
+
+  it('assembling context makes no extra LLM call (AC-49)', async () => {
+    const base = new MockLLMProvider('openai', { structured: REVIEW });
+    await makeExecutor({ llm: base }).executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+    const withCtx = new MockLLMProvider('openai', { structured: REVIEW });
+    const ctx = fakeProjectContext({ docs: [CTX_A, CTX_B], skipped: [CTX_SKIPPED] });
+    await makeExecutor({ llm: withCtx, projectContext: ctx.projectContext }).executor.executeRuns(WS, PULL, REPO, [
+      { agent: agent(), runId: 'run-1' },
+    ]);
+    expect(withCtx.calls).toHaveLength(base.calls.length);
+    expect(structuredRequests(withCtx)).toHaveLength(1);
+  });
+
+  it('repo_intel off still injects project context', async () => {
+    const llm = new MockLLMProvider('openai', { structured: REVIEW });
+    const ctx = fakeProjectContext({ docs: [CTX_A], skipped: [] });
+    const { executor, uow } = makeExecutor({ llm, projectContext: ctx.projectContext });
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent({ repo_intel: false }), runId: 'run-1' }]);
+
+    expect(structuredRequests(llm)[0]!.messages[1]!.content).toContain('doc:specs/auth.md');
+    expect(uow.traces.get('run-1')!.specs_read).toEqual(['specs/auth.md']);
+  });
+
+  it('each agent run resolves its own documents (review-all)', async () => {
+    const calls: string[] = [];
+    const projectContext = {
+      forRun: async (_ws: string, _repo: string, agentId: string): Promise<ResolvedProjectContext> => {
+        calls.push(agentId);
+        return agentId === 'agent-1' ? { docs: [CTX_A], skipped: [] } : { docs: [CTX_B], skipped: [] };
+      },
+    };
+    const { executor, uow } = makeExecutor({ projectContext });
+
+    await executor.executeRuns(WS, PULL, REPO, [
+      { agent: agent(), runId: 'run-1' },
+      { agent: agent({ id: 'agent-2', name: 'Perf' }), runId: 'run-2' },
+    ]);
+
+    expect(calls).toEqual(['agent-1', 'agent-2']);
+    expect(uow.traces.get('run-1')!.specs_read).toEqual(['specs/auth.md']);
+    expect(uow.traces.get('run-2')!.specs_read).toEqual(['docs/style.md']);
+  });
+
+  it('a resolver that throws does not fail the run: it continues without context', async () => {
+    const projectContext = {
+      forRun: async (): Promise<ResolvedProjectContext> => {
+        throw new Error('clone vanished');
+      },
+    };
+    const llm = new MockLLMProvider('openai', { structured: REVIEW });
+    const { executor, uow, runs } = makeExecutor({ llm, projectContext });
+
+    await executor.executeRuns(WS, PULL, REPO, [{ agent: agent(), runId: 'run-1' }]);
+
+    expect(runs.completions.size).toBe(0);
+    expect(uow.completions.get('run-1')).toMatchObject({ status: 'done' });
+    expect(structuredRequests(llm)[0]!.messages[1]!.content).not.toContain('## Project context');
+    expect(uow.traces.get('run-1')!.specs_read).toEqual([]);
   });
 });
 

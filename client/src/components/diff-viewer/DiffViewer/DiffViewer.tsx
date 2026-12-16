@@ -16,11 +16,14 @@ export function DiffViewer({
   files,
   commenting,
   findings,
+  focusedPath,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
   /** Latest review findings to show under their lines (optional). */
   findings?: DiffFindingApi;
+  /** The brief link's target file: opened and outlined. */
+  focusedPath?: string | null;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -29,7 +32,14 @@ export function DiffViewer({
   return (
     <div style={s.list}>
       {files.map((f) => (
-        <FileCard key={f.path} file={f} commenting={commenting} findings={findings} />
+        <FileCard
+          key={f.path}
+          file={f}
+          commenting={commenting}
+          findings={findings}
+          forceOpen={f.path === focusedPath}
+          focused={f.path === focusedPath}
+        />
       ))}
     </div>
   );

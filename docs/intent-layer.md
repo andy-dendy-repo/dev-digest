@@ -66,7 +66,8 @@ Details of each step:
 - **Staleness.** A row whose `head_sha` differs from the PR's head is returned as `stale` and still used by reviews (`service.ts:103,120`). Nothing re-derives it automatically; `POST /pulls/:id/intent` (Re-derive) does.
 - **Review pre-work.** `run-executor.ts` `resolveIntent` calls `forReview` once per `executeRuns`, logs the origin to every run's live log, and never fails the run: on error it logs "Intent unavailable" and reviews without intent (`run-executor.ts:376-411`). `forReview` uses a `ready` row (stale included) and otherwise derives inline (`service.ts:112-127`); a `failed` row is retried.
 - **Prompt.** `assemblePrompt` renders `## PR intent` right after `## PR description`, inside `wrapUntrusted('pr-intent', …)`, and appends the trusted `INTENT_USAGE_RULES` to the system message only when an intent exists (`reviewer-core/src/prompt.ts:42-61,143,168`). Without intent the request, including its JSON schema, is unchanged; with intent each finding must carry `scope` (`reviewer-core/src/review/run.ts:36-45,200`).
-- **Trace.** `stats.scope_filtered` is written only when an intent was used and read back as `RunSummary.scope_filtered` (`run-executor.ts:314`, `reviews/repository/run.repo.ts`). `specs_read` lists the refs of used/truncated doc sources (`run-executor.ts:403`).
+- **PR Brief reads the intent.** `IntentService.peek` (`service.ts:107`) returns a `ready` or `stale` stored intent without starting a derivation; the PR Brief uses it as an input and never derives one. See [pr-brief.md](pr-brief.md#inputs-and-their-provenance).
+- **Trace.** `stats.scope_filtered` is written only when an intent was used and read back as `RunSummary.scope_filtered` (`run-executor.ts:314`, `reviews/repository/run.repo.ts`). `specs_read` no longer holds intent refs: since AC-64 it lists only the injected project-context documents (see [project-context.md](project-context.md#trace)).
 
 ## Sources and limits
 

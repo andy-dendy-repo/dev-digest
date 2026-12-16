@@ -58,7 +58,8 @@ export function CodeLine({
       onMouseLeave={() => setHover(false)}
     >
       <div
-        style={sev ? { ...lineRowFor(ln.kind), ...severityBarFor(sev.c) } : lineRowFor(ln.kind)}
+        style={{ ...lineRowFor(ln.kind), ...(sev ? severityBarFor(sev.c) : null), ...s.lineScrollMargin }}
+        {...(ln.newNo != null ? { "data-new-line": ln.newNo } : {})}
         {...(sev ? { role: "group", "aria-label": tp("smartDiff.lineFindingAria", { label, line: ln.newNo ?? 0 }) } : {})}
       >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>

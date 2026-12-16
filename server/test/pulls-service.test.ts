@@ -216,6 +216,49 @@ describe('PullsService.sync (polling)', () => {
   });
 });
 
+/**
+ * SPEC-02 T5 [TDD] — `getDetailWithSource` tells "GitHub answered" from "stored snapshot" (AC-37).
+ * ASSUMED: returns `{ detail: PrDetail; source: 'github' | 'stored' }`; `getDetail` delegates to it.
+ */
+describe('PullsService.getDetailWithSource › source', () => {
+  it('GitHub answered → source github, with the refreshed detail (id included)', async () => {
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 5 }));
+    const { service } = makeService({ pulls });
+    const res = await service.getDetailWithSource('ws', 'pr-5');
+    expect(res.source).toBe('github');
+    expect(res.detail.id).toBe('pr-5');
+    expect(pulls.replaced.map((r) => r.prId)).toEqual(['pr-5']);
+    // getDetail stays the same shape
+    expect(await service.getDetail('ws', 'pr-5')).toEqual(res.detail);
+  });
+
+  it('GitHub throws (no token) → source stored, detail from the persisted snapshot', async () => {
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 5, title: 'Stored title', body: 'stored body' }));
+    pulls.stored = { files: [{ path: 'src/a.ts', additions: 3, deletions: 1, patch: null }], commits: [] };
+    const { service } = makeService({ pulls, github: null });
+    const res = await service.getDetailWithSource('ws', 'pr-5');
+    expect(res.source).toBe('stored');
+    expect(res.detail).toMatchObject({ title: 'Stored title', body: 'stored body' });
+    expect(res.detail.files.map((f) => f.path)).toEqual(['src/a.ts']);
+    expect(pulls.replaced).toEqual([]);
+    expect(await service.getDetail('ws', 'pr-5')).toEqual(res.detail);
+  });
+
+  it('GitHub fails mid-way (getPullRequest rejects) → source stored, never an error', async () => {
+    class DownGitHub extends MockGitHubClient {
+      async getPullRequest(): Promise<never> {
+        throw new Error('502 bad gateway');
+      }
+    }
+    const pulls = new FakePulls();
+    pulls.rows.push(pullRecord({ number: 5 }));
+    const { service } = makeService({ pulls, github: new DownGitHub() });
+    expect((await service.getDetailWithSource('ws', 'pr-5')).source).toBe('stored');
+  });
+});
+
 describe('PullsService.getDetail', () => {
   it('refreshes from GitHub and persists the detail', async () => {
     const pulls = new FakePulls();

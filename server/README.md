@@ -101,6 +101,7 @@ flowchart TB
 | `GITHUB_TOKEN` | — | optional; PAT with repo scope (`GITHUB_PAT` accepted as a fallback) |
 | `EMBEDDINGS_ENABLED` | `false` | memory/RAG embeddings (OpenAI); off → **zero** OpenAI calls |
 | `REPO_INTEL_ENABLED` | `true` | repo skeleton + callers in the prompt; `false` → ripgrep-only |
+| `PROJECT_CONTEXT_ROOTS` | `**/{specs,docs,insights}/**/*.md` | comma-separated globs (`**` `*` `?` `{a,b}`) selecting the Project Context documents; commas inside `{}` are kept |
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
@@ -152,6 +153,17 @@ What the reviewer actually sends to the model is assembled in
   exactly as before. The classifier uses the `review_intent` feature model; the two
   calls are logged as `llm_call: intent_classifier` and `llm_call: review`. See
   [../docs/intent-layer.md](../docs/intent-layer.md).
+- **PR Brief (M5).** `GET /pulls/:id/brief` returns `PrBriefResponse`
+  (`none · generating · ready · stale`) from the `pr_brief` cache and never calls a
+  model; `POST` generates or regenerates with exactly one structured call
+  (`risk_brief` feature model) over computed facts — intent, blast radius, diff
+  stats, PR text, linked issue, attached project-context docs — under an
+  8,000-token input budget, with no diff hunks. POST is limited to 10/min; a
+  request that joins a running generation is not counted. Both are
+  workspace-scoped (404 otherwise). A failure carries `error.details.reason`:
+  `no_provider_key` 409, `input_too_large` 422, `timeout` 504, `provider_error`
+  502, `invalid_output` 502, `internal` 500. Each generation logs one
+  `llm_call: risk_brief` line. See [../docs/pr-brief.md](../docs/pr-brief.md).
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.

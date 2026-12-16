@@ -19,12 +19,21 @@ interface SmartDiffGroupProps {
   showFlagged: boolean;
   commenting: DiffCommentApi;
   findings: DiffFindingApi;
+  /** The brief link's target file, when it lives in this group: the group opens even if it starts folded. */
+  focusedPath?: string | null;
 }
 
-export function SmartDiffGroup({ role, files, flaggedCount, showFlagged, commenting, findings }: SmartDiffGroupProps) {
+export function SmartDiffGroup({ role, files, flaggedCount, showFlagged, commenting, findings, focusedPath }: SmartDiffGroupProps) {
   const t = useTranslations("prReview");
   const headerId = React.useId();
-  const [open, setOpen] = React.useState(!COLLAPSED_BY_DEFAULT.has(role));
+  const forceOpen = focusedPath != null;
+  const [open, setOpen] = React.useState(forceOpen || !COLLAPSED_BY_DEFAULT.has(role));
+  // A link into this folded group opens it (adjusted during render, before the target scroll).
+  const [prevForceOpen, setPrevForceOpen] = React.useState(forceOpen);
+  if (forceOpen !== prevForceOpen) {
+    setPrevForceOpen(forceOpen);
+    if (forceOpen) setOpen(true);
+  }
   const meta = ROLE_META[role];
   const toggle = () => setOpen((o) => !o);
 
@@ -58,7 +67,7 @@ export function SmartDiffGroup({ role, files, flaggedCount, showFlagged, comment
       </div>
       {open && (
         <div style={s.body}>
-          <DiffViewer files={files} commenting={commenting} findings={findings} />
+          <DiffViewer files={files} commenting={commenting} findings={findings} focusedPath={focusedPath} />
         </div>
       )}
     </div>

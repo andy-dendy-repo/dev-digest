@@ -26,7 +26,97 @@ import {
   MissingContext,
   IntentClassification,
   LinkedRef,
+  ProjectContextListing,
+  PrBrief,
+  PrBriefRecord,
+  PrBriefResponse,
+  PrBriefAnswer,
+  ReviewFocusItem,
 } from '@devdigest/shared';
+
+/**
+ * SPEC-02 T1 [TDD] — PR Brief contracts (AC-51, plus the shapes AC-24…AC-28, AC-42, AC-50, AC-88 rely on).
+ */
+const briefRecord = (over: Record<string, unknown> = {}) => ({
+  summary: 'Adds rate limiting so one client cannot exhaust the pool.',
+  intent: null,
+  blast: null,
+  risks: {
+    risks: [{ kind: 'security', title: 'Key in config', explanation: 'e', severity: 'high', file_refs: ['src/config.ts:12'] }],
+  },
+  review_focus: [{ file: 'src/config.ts', line: 12, reason: 'Literal key' }],
+  head_sha: 'a1b2c3d4',
+  generated_at: '2026-12-10T10:00:00.000Z',
+  provider: 'openai',
+  model: 'gpt-4.1',
+  tokens_in: 1200,
+  tokens_out: 300,
+  cost_usd: null,
+  inputs: [
+    { input: 'title', status: 'used', tokens: 10 },
+    { input: 'intent', status: 'missing', reason: 'not_derived', tokens: 0 },
+    { input: 'project_context', status: 'empty', tokens: 0 },
+  ],
+  spec_paths: [],
+  dropped: { risks: 0, risk_refs: 0, review_focus: 0 },
+  ...over,
+});
+
+describe('PrBrief* contracts', () => {
+  it('PrBriefRecord round-trips with null intent/blast and no history', () => {
+    const rec = PrBriefRecord.parse(briefRecord());
+    expect(rec.intent).toBeNull();
+    expect(rec.blast).toBeNull();
+    expect(rec.history).toBeUndefined();
+    expect(rec.cost_usd).toBeNull();
+    expect(rec.review_focus).toEqual([{ file: 'src/config.ts', line: 12, reason: 'Literal key' }]);
+    expect(PrBriefRecord.parse(JSON.parse(JSON.stringify(rec)))).toEqual(rec);
+    // reason is optional/nullish, tokens is required on every input
+    expect(PrBriefRecord.safeParse(briefRecord({ inputs: [{ input: 'title', status: 'used' }] })).success).toBe(false);
+    expect(PrBriefRecord.safeParse(briefRecord({ inputs: [{ input: 'bogus', status: 'used', tokens: 1 }] })).success).toBe(false);
+    expect(PrBriefRecord.safeParse(briefRecord({ inputs: [{ input: 'title', status: 'weird', tokens: 1 }] })).success).toBe(false);
+  });
+
+  it('PrBrief requires summary and review_focus', () => {
+    const base = {
+      summary: 's',
+      intent: null,
+      blast: null,
+      risks: { risks: [] },
+      review_focus: [],
+    };
+    expect(PrBrief.safeParse(base).success).toBe(true);
+    const { summary: _s, ...noSummary } = base;
+    expect(PrBrief.safeParse(noSummary).success).toBe(false);
+    const { review_focus: _r, ...noFocus } = base;
+    expect(PrBrief.safeParse(noFocus).success).toBe(false);
+  });
+
+  it('ReviewFocusItem rejects line 0', () => {
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 1, reason: 'r' }).success).toBe(true);
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 0, reason: 'r' }).success).toBe(false);
+    expect(ReviewFocusItem.safeParse({ file: 'a.ts', line: 2.5, reason: 'r' }).success).toBe(false);
+  });
+
+  it('PrBriefResponse accepts each status', () => {
+    for (const status of ['none', 'generating', 'ready', 'stale'] as const) {
+      expect(PrBriefResponse.safeParse({ status, brief: null }).success, status).toBe(true);
+    }
+    expect(PrBriefResponse.safeParse({ status: 'ready', brief: briefRecord() }).success).toBe(true);
+    expect(PrBriefResponse.safeParse({ status: 'bogus', brief: null }).success).toBe(false);
+  });
+
+  it('PrBriefAnswer accepts line 2.5 and 12 risks (no limits: validation runs after the call)', () => {
+    const risk = { kind: 'k', title: 't'.repeat(500), explanation: 'e'.repeat(5000), severity: 'low', file_refs: ['a.ts'] };
+    const parsed = PrBriefAnswer.safeParse({
+      summary: 's'.repeat(5000),
+      risks: Array.from({ length: 12 }, () => risk),
+      review_focus: [{ file: 'a.ts', line: 2.5, reason: 'r' }],
+    });
+    expect(parsed.success).toBe(true);
+    expect(PrBriefAnswer.safeParse({ summary: 's', risks: [] }).success).toBe(false);
+  });
+});
 
 /**
  * Contract tests — parse/round-trip the fixtures from data.jsx/data2.jsx
@@ -433,5 +523,61 @@ describe('M3 intent-layer contracts', () => {
     expect(PrDetail.parse({ ...pr, linked_refs: [{ owner: 'acme', repo: 'api', number: 3 }] }).linked_refs).toHaveLength(1);
     const stats = { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: '0/0 passed' };
     expect(RunStats.parse({ ...stats, scope_filtered: 2 }).scope_filtered).toBe(2);
+  });
+});
+
+describe('Project context contracts (SPEC-01)', () => {
+  const baseTrace = {
+    config: { agent: 'a', model: 'm' },
+    stats: { duration_ms: 1, tokens_in: 1, tokens_out: 1, findings: 0, grounding: 'ok' },
+    prompt_assembly: { system: 's', user: 'u' },
+    tool_calls: [],
+    raw_output: '',
+    memory_pulled: [],
+    specs_read: [],
+    log: [],
+  };
+
+  it('ProjectContextListing parses a capped listing', () => {
+    const parsed = ProjectContextListing.parse({
+      roots: ['**/{specs,docs,insights}/**/*.md'],
+      scanned_at: '2026-12-09T10:00:00.000Z',
+      cloning: false,
+      files_total: 2,
+      tokens_total: 10,
+      truncated: true,
+      documents: [
+        { path: 'specs/a.md', type: 'specs', tokens: 10, size_bytes: 40, used_by_agents: 1 },
+        { path: 'docs/b.md', type: 'docs', tokens: null, size_bytes: 0, used_by_agents: 0 },
+      ],
+    });
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.documents[1]?.tokens).toBeNull();
+  });
+
+  it('RunTrace without specs_detail/specs_skipped still parses (AC-58)', () => {
+    expect(RunTrace.safeParse(baseTrace).success).toBe(true);
+    const withNew = RunTrace.safeParse({
+      ...baseTrace,
+      prompt_assembly: {
+        system: 's',
+        user: 'u',
+        specs_detail: [{ path: 'docs/a.md', tokens: 3, from: 'skill', skill_name: 'sk' }],
+      },
+      specs_skipped: [{ path: 'docs/x.md', reason: 'missing' }],
+    });
+    expect(withNew.success).toBe(true);
+  });
+
+  it('specs_detail rejects a non-int tokens', () => {
+    const r = RunTrace.safeParse({
+      ...baseTrace,
+      prompt_assembly: {
+        system: 's',
+        user: 'u',
+        specs_detail: [{ path: 'docs/a.md', tokens: 1.5, from: 'agent' }],
+      },
+    });
+    expect(r.success).toBe(false);
   });
 });

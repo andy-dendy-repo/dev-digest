@@ -19,6 +19,8 @@ export const offlineIntent: IntentPort = {
   forReview: async () => ({ origin: 'unavailable', reason: 'internal' }),
   get: async () => ({ status: 'deriving', intent: null }),
   rederive: async () => ({ status: 'deriving', intent: null }),
+  // SPEC-02 T5: read-only; a brief generated in a hermetic app sees "intent still deriving".
+  peek: async () => ({ status: 'deriving' }),
 };
 
 /** An LLM provider that must never be called: any method throws. */

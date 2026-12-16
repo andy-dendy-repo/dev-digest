@@ -37,16 +37,29 @@ export function FileCard({
   file,
   commenting,
   findings,
+  forceOpen = false,
+  focused = false,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingApi;
+  /** Open regardless of the large-file rule (a brief link points inside this file). */
+  forceOpen?: boolean;
+  /** This file is the brief link's target: outlined and programmatically focusable. */
+  focused?: boolean;
 }) {
   const t = useTranslations("shell");
   const tp = useTranslations("prReview");
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    forceOpen || (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
+  // A later link into this still-mounted, collapsed card opens it (adjusted during render, so the
+  // target scroll that follows the commit already sees the expanded body).
+  const [prevForceOpen, setPrevForceOpen] = React.useState(forceOpen);
+  if (forceOpen !== prevForceOpen) {
+    setPrevForceOpen(forceOpen);
+    if (forceOpen) setOpen(true);
+  }
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
 
   const renderedKeys = React.useMemo(() => renderedKeysFor(lines), [lines]);
@@ -72,7 +85,11 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard} data-diff-file={file.path}>
+    <div
+      style={focused ? { ...s.fileCard, ...s.fileCardFocused } : s.fileCard}
+      data-diff-file={file.path}
+      {...(focused ? { tabIndex: -1 } : {})}
+    >
       <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
         <Icon.ChevronRight size={13} style={chevronFor(open)} />
         <Icon.FileText size={14} style={s.fileIcon} />

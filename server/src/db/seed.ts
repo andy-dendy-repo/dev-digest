@@ -11,11 +11,24 @@ import {
 import { SEED_SKILLS, SEED_AGENT_SKILLS } from './seed-skills.js';
 import { SEED_CONVENTIONS } from './seed-conventions.js';
 import { seedIntentDemo } from './seed-intent.js';
+import { seedBriefDemo } from './seed-brief.js';
 import { seedSmartDiffDemo } from './seed-smart-diff.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
 const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash';
+
+/** #482's `src/config.ts` hunk: four added lines (new lines 12-15), so the seeded brief can point at an exact line. */
+const CONFIG_PATCH = [
+  '@@ -10,3 +10,7 @@ export const config = {',
+  '   port: 3000,',
+  '   host: "0.0.0.0",',
+  '+  rateLimit: {',
+  '+    requestsPerMinute: 120,',
+  '+    burst: 20,',
+  '+  },',
+  ' };',
+].join('\n');
 
 /**
  * Seed the starter's demo data. Idempotent: re-running upserts the default
@@ -139,7 +152,7 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
     await db.insert(t.prFiles).values([
       { prId: pr!.id, path: 'src/middleware/ratelimit.ts', additions: 84, deletions: 0 },
       { prId: pr!.id, path: 'src/api/public/webhooks.ts', additions: 31, deletions: 6 },
-      { prId: pr!.id, path: 'src/config.ts', additions: 4, deletions: 0 },
+      { prId: pr!.id, path: 'src/config.ts', additions: 4, deletions: 0, patch: CONFIG_PATCH },
       { prId: pr!.id, path: 'src/api/users.ts', additions: 7, deletions: 2 },
     ]);
 
@@ -196,6 +209,9 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
 
   // ---- M3: PR #483 + ready intents for #482/#483 (./seed-intent.ts) ----
   await seedIntentDemo(db, { workspaceId, repoId, pr482: { id: pr!.id } });
+
+  // ---- PR Brief for #482 (./seed-brief.ts) ----
+  await seedBriefDemo(db, { pr482: { id: pr!.id } });
 
   // ---- M3: PR #484 for Smart Diff (./seed-smart-diff.ts) ----
   await seedSmartDiffDemo(db, { workspaceId, repoId });

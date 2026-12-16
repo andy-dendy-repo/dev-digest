@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { PrMeta } from "@devdigest/shared";
 import { finding, review } from "../test-fixtures";
-import { countFindings, prDetailHref, prIdForNumber } from "./helpers";
+import { countFindings, diffTargetHref, prDetailHref, prIdForNumber } from "./helpers";
 
 describe("prIdForNumber", () => {
   it("resolves the PR number to its row id, null until the list loads", () => {
@@ -34,5 +34,31 @@ describe("prDetailHref", () => {
     expect(prDetailHref("r1", 482, new URLSearchParams("trace=run-1"), "trace", null)).toBe(
       "/repos/r1/pulls/482",
     );
+  });
+});
+
+describe("diffTargetHref", () => {
+  const parse = (href: string) => {
+    const [path, qs] = href.split("?");
+    return { path, params: new URLSearchParams(qs ?? "") };
+  };
+
+  it("targets the Files changed tab at a file and line, keeping other params (SPEC-02 AC-79)", () => {
+    const { path, params } = parse(diffTargetHref("r1", 482, new URLSearchParams("trace=run-1"), "src/a.ts", 12));
+    expect(path).toBe("/repos/r1/pulls/482");
+    expect(params.get("tab")).toBe("diff");
+    expect(params.get("file")).toBe("src/a.ts");
+    expect(params.get("line")).toBe("12");
+    expect(params.get("trace")).toBe("run-1");
+  });
+
+  it("encodes a path with spaces and # so it round-trips, and a null line drops an earlier line", () => {
+    const href = diffTargetHref("r1", 482, new URLSearchParams("tab=overview&line=5"), "src/my dir/a#b.ts", null);
+    expect(href).not.toContain("#");
+    expect(href).not.toContain(" ");
+    const { params } = parse(href);
+    expect(params.get("file")).toBe("src/my dir/a#b.ts");
+    expect(params.get("tab")).toBe("diff");
+    expect(params.has("line")).toBe(false);
   });
 });

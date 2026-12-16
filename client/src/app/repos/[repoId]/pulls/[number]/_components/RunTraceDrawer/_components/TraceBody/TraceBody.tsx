@@ -22,6 +22,8 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
   const pa = trace.prompt_assembly;
   // Per-slot tokens (M2); empty on older traces, so every block hides its count.
   const tok = pa.section_tokens ?? {};
+  // Project-context fields are absent on older traces.
+  const skipped = trace.specs_skipped ?? [];
   return (
     <>
       <TraceSection icon="Settings" title={t("trace.configuration")}>
@@ -52,6 +54,17 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
               )}
             </div>
           </Row>
+          {skipped.length > 0 && (
+            <Row label={t("trace.config.specsSkipped")}>
+              <ul style={s.skippedList} aria-label={t("trace.config.specsSkipped")}>
+                {skipped.map((sk) => (
+                  <li key={sk.path} className="mono" style={s.spec}>
+                    {sk.path} ({t.has(`trace.config.specSkipReason.${sk.reason}`) ? t(`trace.config.specSkipReason.${sk.reason}`) : sk.reason})
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          )}
         </div>
       </TraceSection>
 
@@ -108,7 +121,23 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
           <PromptBlock label={t("trace.prompt.repoMap")} text={pa.repo_map} color={PROMPT_COLORS.repoMap} tokens={tok.repo_map} />
         )}
         {pa.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={pa.specs} color={PROMPT_COLORS.specs} tokens={tok.specs} />
+          <PromptBlock
+            label={t("trace.prompt.specs")}
+            text={pa.specs}
+            color={PROMPT_COLORS.specs}
+            tokens={tok.specs}
+            details={
+              pa.specs_detail && pa.specs_detail.length > 0 ? (
+                <ul style={s.promptDetails} aria-label={t("trace.prompt.specsListLabel")}>
+                  {pa.specs_detail.map((sp) => (
+                    <li key={sp.path} className="mono" style={s.promptDetailItem}>
+                      {t("trace.prompt.specLine", { path: sp.path, tokens: sp.tokens, from: sp.from, name: sp.skill_name ?? "" })}
+                    </li>
+                  ))}
+                </ul>
+              ) : undefined
+            }
+          />
         )}
         {pa.callers != null && (
           <PromptBlock label={t("trace.prompt.callers")} text={pa.callers} color={PROMPT_COLORS.callers} tokens={tok.callers} />

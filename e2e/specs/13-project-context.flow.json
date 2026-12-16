@@ -1,0 +1,20 @@
+{
+  "name": "Project Context page shows the cloning notice; the agent Context tab opens",
+  "description": "From the seeded repo's PR list, opens Project Context in the sidebar and confirms the cloning notice (the seeded repo has no working copy), then opens Security Reviewer's Context tab and confirms the attached-documents footer. Exercises the project-context routes, ProjectContextView and the shared ContextAttachments. Read-only seeded data (no model call, nothing saved).",
+  "steps": [
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the seeded repo's PR list" },
+    { "cmd": ["wait", "--text", "Add rate limiting to public API endpoints"], "label": "the shell and repo context have rendered" },
+    { "cmd": ["find", "text", "Project Context", "click"], "label": "open Project Context in the sidebar" },
+    { "cmd": ["wait", "--url", "/context"], "label": "project context route reached" },
+    { "cmd": ["wait", "--load", "networkidle"], "label": "listing fetch settles" },
+    { "cmd": ["wait", "--text", "This repository is still being cloned"], "label": "cloning notice (the seeded repo has no clone)" },
+    { "cmd": ["open", "{BASE}/agents"], "label": "load the agents page" },
+    { "cmd": ["wait", "--text", "Security Reviewer"], "label": "seeded agent is listed" },
+    { "cmd": ["find", "text", "Security Reviewer", "click"], "label": "open Security Reviewer" },
+    { "cmd": ["wait", "--url", "tab=config"], "label": "agent editor route reached" },
+    { "cmd": ["find", "role", "button", "click", "--name", "Context"], "label": "switch to the Context tab" },
+    { "cmd": ["wait", "--url", "tab=context"], "label": "context tab is active in the URL" },
+    { "cmd": ["wait", "--text", "Injected as an untrusted block"], "label": "the Context tab renders its untrusted-block note" }
+  ]
+}

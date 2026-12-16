@@ -33,6 +33,14 @@
       "provider": "Provider",
       "memoryPulled": "Memory pulled",
       "specsRead": "Specs read",
+      "specsSkipped": "Skipped",
+      "specSkipReason": {
+        "missing": "file not found",
+        "not_file": "not a regular file",
+        "outside_repo": "outside the repository",
+        "unreadable": "not readable text",
+        "over_limit": "over the size limit"
+      },
       "items": "{count, plural, one {# item} other {# items}}",
       "none": "none"
     },
@@ -47,7 +55,7 @@
       "skills": "Skills (dynamic)",
       "memory": "Memory (dynamic)",
       "repoMap": "Repo skeleton — repo-intel (dynamic)",
-      "specs": "Project context (dynamic)",
+      "specs": "Project context — attached specs (untrusted)",
       "callers": "Callers of changed symbols — repo-intel (dynamic)",
       "user": "User / diff (dynamic)",
       "copy": "Copy",
@@ -56,7 +64,9 @@
       "noMatches": "No matches for “{q}”.",
       "tokens": "{tokens} tok",
       "skillLine": "{name} · v{version} · {tokens} tok",
-      "skillsListLabel": "Skills in this prompt"
+      "skillsListLabel": "Skills in this prompt",
+      "specsListLabel": "Project context documents in this prompt",
+      "specLine": "{path} · {tokens} tok · {from, select, skill {via skill {name}} other {agent}}"
     },
     "tools": {
       "args": "args",
