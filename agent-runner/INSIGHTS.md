@@ -26,11 +26,15 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 
 - **2026-12-16 — Diff headers are only headers outside a hunk.** Use the line counts in `@@` to find where a hunk ends, because an added source line `++ b/x` looks like a `+++ b/x` header, and reading it as one makes grounding drop real findings. The server's parser still has this. (`agent-runner/src/diff.ts`, `server/src/modules/reviews/diff.ts`)
 - **2026-12-16 — Changing a parsed path means changing `diff.raw` too.** In map-reduce, `sliceDiff` looks for the path in the raw `diff --git` line; if they differ, the model silently gets an empty diff for that file. (`reviewer-core/src/review/reduce.ts`)
+- **2026-12-16 — Grounding keeps one entry per path.** Merge diff sections that end up with the same path, because `buildLineIndex` overwrites the earlier one and drops its findings. It happens with odd file names after decoding. (`reviewer-core/src/grounding.ts`, `agent-runner/src/diff.ts`)
 - **2026-12-16 — The engine does not fence `task`.** Wrap any PR text that goes into it with `wrapUntrusted`, because `assemblePrompt` puts `task` in the prompt as trusted text. (`agent-runner/src/run.ts`)
 
 ## Tool & Library Notes
 
 2026-07-08 — `@vercel/ncc` versions jump from `0.38.4` straight to `0.43.0`/`0.44.x` on npm (no `0.39`–`0.42` releases). A `^0.38.3` semver range resolves to `0.38.4`, not the newer `0.44.x` line — pin explicitly if the newer major-minor is desired. ref: agent-runner/package.json:15
+
+- **2026-12-16 — ncc type-checks every file in the tsconfig `include`, tests too.** A type error in a `*.test.ts` breaks `pnpm build` and skips `bundle.test.ts`. (`@vercel/ncc` 0.38.4)
+- **2026-12-16 — `yaml` prints warnings with the document's text to stderr.** Pass `logLevel: 'error'` when the log is read by GitHub Actions, or a manifest line can become a workflow command. (`agent-runner/src/manifest.ts`)
 
 ## Recurring Errors & Fixes
 

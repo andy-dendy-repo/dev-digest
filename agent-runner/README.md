@@ -12,13 +12,14 @@ executed by the target repo's workflow as `node .devdigest/runner/index.js`.
 
 1. **Loads + validates** the checked-in manifest `.devdigest/agents/<slug>.yaml`
    and skill bodies `.devdigest/skills/*.md` from the target repo's working tree
-   (validated against `AgentManifest` before use).
-2. **Resolves the PR context** (owner / repo / number / title / body / fork flag)
+   (validated against `AgentManifest` before use; an unknown key is an error).
+2. **Resolves the PR context** (owner / repo / number / title / body)
    from CI env vars + the `pull_request` event payload.
 3. **Fetches the PR diff** via the GitHub REST API (native `fetch`, no octokit)
    and drops two generated files, the runner bundle (`.devdigest/runner/`) and
    `.github/workflows/devdigest-review.yml`. Other workflows and the agent config
-   are reviewed. The posted review names every skipped or deleted file.
+   are reviewed. The posted review names what it did not cover (up to 20 files per
+   kind): skipped, deleted, binary and renamed files.
 4. **Runs the same `reviewer-core` engine** a local studio review uses —
    `assemblePrompt` / `wrapUntrusted` / `completeStructured` / mandatory
    `groundFindings` gate — via `reviewPullRequest`, with an injected
@@ -29,7 +30,8 @@ executed by the target repo's workflow as `node .devdigest/runner/index.js`.
    model's self-reported verdict.
 6. **Writes `devdigest-result.json`** (`CiResultArtifact`) — the artifact the
    studio ingests — then **posts** to the PR (`github_review` | `pr_comment` |
-   `none`) and **exits non-zero iff** the gate triggered `REQUEST_CHANGES`.
+   `none`) and **exits non-zero** if the gate triggered `REQUEST_CHANGES` or the
+   run failed (see [Exit codes](#exit-codes)).
 
 All orchestration lives in `src/run.ts` (`runCi`), which takes every side effect
 (fs, `fetch`, LLM provider, clock, diff retrieval) as an injectable dependency so
@@ -89,6 +91,14 @@ helper, which the runner never loads. The bundle is an ES module, so in a target
 repo whose `package.json` says `"type": "commonjs"`, put `dist/package.json`
 (`{"type":"module"}`) next to it.
 
+### What the workflow must guarantee
+
+- **Take `.devdigest/` from the base branch, not the PR head.** The runner trusts the
+  manifest, the skills and its own bundle. With the PR's copy, the PR can set
+  `ci_fail_on: never` or replace the runner. The review points out changes to
+  `.devdigest/`, but that doesn't protect the run.
+- Don't run it with secrets on PRs from forks.
+
 ## Runtime environment (set by the target repo's workflow)
 
 The runner reads these directly from `process.env`. This is the **correct and
@@ -125,7 +135,9 @@ them from error messages before they are logged.
 ## Known limits
 
 - GitHub refuses PR diffs above 20,000 lines, so the run fails with exit 1.
-- Findings on a deleted file are dropped: grounding needs a new-side line.
+- Findings without a line in the new version of a file are dropped by grounding: deleted
+  or emptied files, and binary files. Dropped findings are logged, and the review says
+  how many of them were critical, but they don't fail the run.
 - A later clean run doesn't clear an earlier "Changes requested" review.
 - Inline comments can land on the wrong line if someone pushes during a run.
 
