@@ -42,7 +42,13 @@ export async function fetchPrDiff(
       `GitHub API error fetching PR diff (${url}): ${res.status} ${await res.text().catch(() => '')}`,
     );
   }
-  return res.text();
+  const diff = await res.text();
+  // A proxy or an ignored Accept header can answer 200 with JSON or HTML. That
+  // would parse as a PR without changes and pass, so fail instead.
+  if (!diff.startsWith('diff --git ')) {
+    throw new RunnerError(`GitHub API response for the PR diff (${url}) is not a diff or is empty`);
+  }
+  return diff;
 }
 
 /** Post a full review (body + event + optional inline comments) — `post_as: 'github_review'`. */
@@ -81,8 +87,8 @@ export async function postGithubReview(
   // file whose diff it can't resolve (e.g. "diff too large" for a huge file).
   // `prepareDiff` removes our own bundle, but a genuinely large file in a
   // normal PR could still trip this — so degrade gracefully to a body-only
-  // review. Every finding is already in `payload.body`; only the inline anchors
-  // are lost, which beats posting nothing.
+  // review. The findings are in `payload.body` (minus any that `body.ts` cut to
+  // fit the size limit), which beats posting nothing.
   if (res.status === 422 && hasComments) {
     res = await post(base);
   }

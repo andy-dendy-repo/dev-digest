@@ -1,16 +1,16 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import type { LLMProvider, GitHubReviewPayload, CiResultArtifact } from '@devdigest/shared';
+import { writeFileSync } from 'node:fs';
+import type { LLMProvider, Finding, GitHubReviewPayload, CiResultArtifact } from '@devdigest/shared';
 import { reviewPullRequest, gateTriggered, countBlockers, wrapUntrusted } from '@devdigest/reviewer-core';
 import { loadManifest } from './manifest.js';
 import { loadSkillBodies } from './skills.js';
 import { resolvePrContext, type CiEnv } from './context.js';
-import { prepareDiff } from './diff.js';
+import { prepareDiff, type Coverage } from './diff.js';
 import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
 import { buildResultArtifact } from './artifact.js';
 import { buildReviewPayload } from './body.js';
 import type { PostAs } from './config.js';
 import { RunnerError } from './errors.js';
-import { redact } from './redact.js';
+import { redact, redactPayload } from './redact.js';
 
 /**
  * `runCi` — the runner's single orchestration entry point (T8). Mirrors the
@@ -47,8 +47,6 @@ export interface RunCiDeps {
   /** Absolute path to write the `CiResultArtifact` JSON to. */
   resultPath: string;
   fetchImpl?: FetchLike;
-  readFile?: typeof readFileSync;
-  readDir?: typeof readdirSync;
   writeFile?: typeof writeFileSync;
   now?: () => number;
   /**
@@ -68,9 +66,10 @@ export interface RunCiSuccess {
   posted: { kind: PostAs; payload?: GitHubReviewPayload };
   blockers: number;
   gateTriggered: boolean;
-  /** Generated files left out of the review, and deleted files grounding can't cover. */
-  skipped: string[];
-  deleted: string[];
+  /** What the review did not cover (also named in the posted body). */
+  coverage: Coverage;
+  /** Findings the grounding gate dropped. They never count, but must not vanish silently. */
+  dropped: { finding: Finding; reason: string }[];
   error?: undefined;
 }
 
@@ -80,14 +79,14 @@ export interface RunCiFailure {
   posted: null;
   blockers?: undefined;
   gateTriggered?: undefined;
+  coverage?: undefined;
+  dropped?: undefined;
   error: string;
 }
 
 export type RunCiResult = RunCiSuccess | RunCiFailure;
 
 export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
-  const readFile = deps.readFile ?? readFileSync;
-  const readDir = deps.readDir ?? readdirSync;
   const writeFile = deps.writeFile ?? writeFileSync;
   const now = deps.now ?? Date.now;
   const fetchImpl = deps.fetchImpl ?? fetch;
@@ -95,17 +94,17 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
 
   try {
     // 1. Load + validate the manifest BEFORE it is used for anything (AC-20).
-    const manifest = loadManifest(deps.devdigestDir, { readFile, readDir });
+    const manifest = loadManifest(deps.devdigestDir);
     if (manifest.provider !== 'openrouter') {
       // Never send a team's code to a provider its agent wasn't configured for.
       throw new RunnerError(
         `Agent manifest uses provider '${manifest.provider}', but the CI runner only supports 'openrouter'`,
       );
     }
-    const skills = loadSkillBodies(deps.devdigestDir, manifest.skills, readFile);
+    const skills = loadSkillBodies(deps.devdigestDir, manifest.skills);
 
     // 2. Resolve CI context (PR number/title/body/repo) from env + event payload.
-    const ctx = resolvePrContext(deps.env, readFile);
+    const ctx = resolvePrContext(deps.env);
 
     const githubToken = deps.env.GITHUB_TOKEN?.trim() ?? '';
     if (deps.postAs !== 'none' && !githubToken) {
@@ -115,7 +114,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     // 3. Fetch the diff and drop DevDigest's own generated files before parsing
     //    (see `diff.ts`). What was left out is reported in the posted review.
     const rawDiff = await fetchDiffImpl(ctx, githubToken, fetchImpl);
-    const { diff, skipped, deleted } = prepareDiff(rawDiff);
+    const { diff, ...coverage } = prepareDiff(rawDiff);
 
     // 4. Run the SAME engine the studio uses. `reviewPullRequest` internally
     //    calls `assemblePrompt`/`wrapUntrusted` (diff → `<untrusted
@@ -138,10 +137,14 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
 
     // 5. Deterministic verdict/gate from GROUNDED findings + `ci_fail_on`
     //    (AC-23) — never `outcome.review.verdict`.
-    const payload = buildReviewPayload(
-      outcome.review,
-      { failOn: manifest.ci_fail_on, diff, title: manifest.name },
-      { skipped, deleted },
+    const payload = redactPayload(
+      buildReviewPayload(
+        outcome.review,
+        { failOn: manifest.ci_fail_on, diff, title: manifest.name },
+        coverage,
+        outcome.dropped.filter((d) => d.finding.severity === 'CRITICAL').length,
+      ),
+      deps.env,
     );
     const blockers = countBlockers(outcome.review.findings, manifest.ci_fail_on);
     const triggered = gateTriggered(outcome.review.findings, manifest.ci_fail_on);
@@ -172,8 +175,8 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       posted: { kind: deps.postAs, payload },
       blockers,
       gateTriggered: triggered,
-      skipped,
-      deleted,
+      coverage,
+      dropped: outcome.dropped,
     };
   } catch (err) {
     // Hard-fail (Q5): non-zero exit, nothing posted, no artifact, no synthetic

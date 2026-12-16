@@ -21,7 +21,9 @@ export async function main(
     // workspace may hold an old one. The workflow uploads this file even when
     // the run fails, so remove it before anything can fail.
     const resultPath = resolveResultPath(env);
-    rmSync(resultPath, { force: true });
+    // `recursive` (the PR may commit a directory there) only for our own default
+    // path: a wrong DEVDIGEST_RESULT_PATH must not delete a whole directory.
+    rmSync(resultPath, { force: true, recursive: !env.DEVDIGEST_RESULT_PATH });
 
     const { devdigestDir, postAs, apiKey } = resolveConfig(env);
     const result = await runCi({
@@ -34,10 +36,15 @@ export async function main(
     });
     if (result.artifact === null) return fail(result.error, env);
 
+    for (const { finding: f, reason } of result.dropped) {
+      const text = `dropped ${f.severity} ${f.file}:${f.start_line} "${f.title}": ${reason}`;
+      console.log(`[agent-runner] ${toLogLine(redact(text, env)).slice(0, 500)}`);
+    }
+    const { skipped, deleted, noText } = result.coverage;
     console.log(
       `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
         `gateTriggered=${result.gateTriggered} posted=${result.posted.kind} ` +
-        `skipped=${result.skipped.length} deleted=${result.deleted.length}`,
+        `dropped=${result.dropped.length} skipped=${skipped.length} deleted=${deleted.length} noText=${noText.length}`,
     );
     return result.exitCode;
   } catch (err) {

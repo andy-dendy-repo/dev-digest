@@ -158,13 +158,25 @@ function splitSections(raw: string): { preamble: string[]; sections: DiffSection
   return { preamble, sections };
 }
 
+/**
+ * Build the engine's view of the sections that have text. Sections with the same
+ * path are merged: grounding keeps one entry per path, so a second file whose
+ * name decodes to the same string would otherwise hide the first one's lines.
+ */
 function toUnifiedDiff(raw: string, sections: DiffSection[]): UnifiedDiff {
-  return {
-    raw,
-    files: sections
-      .filter((s) => s.newPath !== null && s.newPath !== '' && s.hunks.length > 0)
-      .map((s) => ({ path: s.newPath!, additions: s.additions, deletions: s.deletions, hunks: s.hunks })),
-  };
+  const byPath = new Map<string, UnifiedDiff['files'][number]>();
+  for (const s of sections) {
+    if (!s.newPath || s.hunks.length === 0) continue;
+    const file = byPath.get(s.newPath);
+    if (file) {
+      file.additions += s.additions;
+      file.deletions += s.deletions;
+      file.hunks.push(...s.hunks);
+    } else {
+      byPath.set(s.newPath, { path: s.newPath, additions: s.additions, deletions: s.deletions, hunks: [...s.hunks] });
+    }
+  }
+  return { raw, files: [...byPath.values()] };
 }
 
 /** Ignored only when every path of the section is: a file moved out of an ignored path is reviewed. */
@@ -193,14 +205,6 @@ function decodeHeaders(s: DiffSection): string[] {
   });
 }
 
-const joinSections = (preamble: string[], lines: string[][]) => [...preamble, ...lines.flat()].join('\n');
-
-/** Remove the sections of DevDigest's own generated files from a raw diff. */
-export function stripIgnoredFiles(raw: string): string {
-  const { preamble, sections } = splitSections(raw);
-  return joinSections(preamble, sections.filter((s) => !isIgnoredSection(s)).map((s) => s.lines));
-}
-
 /**
  * Unified-diff parser for the citation-grounding gate (`groundFindings`): each
  * file's hunks and the new-side line numbers they cover. The server has its own
@@ -211,22 +215,36 @@ export function parseUnifiedDiff(raw: string): UnifiedDiff {
   return toUnifiedDiff(raw, splitSections(raw).sections);
 }
 
-export interface PreparedDiff {
-  /** The diff to review, without ignored files and with decoded paths. */
-  diff: UnifiedDiff;
+/** What the review does not cover, or should point out. All lists hold file paths. */
+export interface Coverage {
   /** Generated files removed before the review. */
   skipped: string[];
   /** Deleted files. They have no new-side lines, so grounding drops every finding on them. */
   deleted: string[];
+  /** Files without a text diff: binary, pure rename, mode change. Nothing to ground on. */
+  noText: string[];
+  /** Changed files of the reviewer's own config. */
+  config: string[];
 }
+
+export interface PreparedDiff extends Coverage {
+  /** The diff to review, without ignored files and with decoded paths. */
+  diff: UnifiedDiff;
+}
+
+/** Best name for a section in a message; the raw header if the path is ambiguous. */
+const sectionName = (s: DiffSection) => s.newPath ?? s.oldPath ?? s.lines[0] ?? '';
 
 /** Turn GitHub's raw PR diff into what the engine reviews, plus what it will not cover. */
 export function prepareDiff(raw: string): PreparedDiff {
   const { preamble, sections } = splitSections(raw);
   const kept = sections.filter((s) => !isIgnoredSection(s));
+  const isDeleted = (s: DiffSection) => s.newPath === null && s.oldPath !== null;
   return {
-    diff: toUnifiedDiff(joinSections(preamble, kept.map(decodeHeaders)), kept),
-    skipped: sections.filter(isIgnoredSection).map((s) => (s.newPath ?? s.oldPath)!),
-    deleted: kept.filter((s) => s.newPath === null && s.oldPath !== null).map((s) => s.oldPath!),
+    diff: toUnifiedDiff([...preamble, ...kept.flatMap(decodeHeaders)].join('\n'), kept),
+    skipped: sections.filter(isIgnoredSection).map(sectionName),
+    deleted: kept.filter(isDeleted).map(sectionName),
+    noText: kept.filter((s) => !isDeleted(s) && s.hunks.length === 0).map(sectionName),
+    config: kept.map(sectionName).filter((p) => p.startsWith('.devdigest/')),
   };
 }

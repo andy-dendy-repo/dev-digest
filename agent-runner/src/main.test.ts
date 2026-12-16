@@ -130,6 +130,24 @@ describe('main', () => {
     expect(output().split(/[\r\n]/).some((l) => l.trimStart().startsWith('::'))).toBe(false);
   });
 
+  it('never prints a runner command, whatever the repo content is', async () => {
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => undefined);
+    // An unresolved tag makes the yaml package print a warning on a run that passes.
+    writeFileSync(path.join(dir, 'agents', 'a.yaml'), 'name: "A"\nmodel: "v/m"\nsystem_prompt: !x "p"\n');
+    await main(env, { llm: stubLlm({ ...REVIEW, findings: [] }), fetchImpl });
+    expect(warn).not.toHaveBeenCalled();
+
+    await main(env, { llm: stubLlm(new Error('boom ##[error]pwned')), fetchImpl });
+    expect(output()).toContain('pwned');
+    expect(output()).not.toContain('##[');
+  });
+
+  it('logs findings that grounding dropped', async () => {
+    const finding = { ...REVIEW.findings[0]!, start_line: 999, end_line: 999, title: 'lost one' };
+    expect(await main(env, { llm: stubLlm({ ...REVIEW, findings: [finding] }), fetchImpl })).toBe(0);
+    expect(output()).toMatch(/dropped.*CRITICAL.*a\.ts:999.*lost one/);
+  });
+
   describe('secrets stay out of logs, the result file and posted bodies', () => {
     const expectNoSecrets = () => {
       const file = existsSync(env.DEVDIGEST_RESULT_PATH!) ? readFileSync(env.DEVDIGEST_RESULT_PATH!, 'utf8') : '';
@@ -142,6 +160,14 @@ describe('main', () => {
       expect(await main(env, { llm: stubLlm(REVIEW), fetchImpl })).toBe(1);
       expect(posted).toHaveLength(1);
       expect(existsSync(env.DEVDIGEST_RESULT_PATH!)).toBe(true);
+      expectNoSecrets();
+    });
+
+    it('when the model repeats a secret in a finding', async () => {
+      const finding = { ...REVIEW.findings[0]!, title: API_KEY, rationale: GH_TOKEN, suggestion: API_KEY };
+      const lost = { ...finding, start_line: 999, end_line: 999 };
+      expect(await main(env, { llm: stubLlm({ ...REVIEW, findings: [finding, lost] }), fetchImpl })).toBe(1);
+      expect(posted[0]).toContain('***');
       expectNoSecrets();
     });
 

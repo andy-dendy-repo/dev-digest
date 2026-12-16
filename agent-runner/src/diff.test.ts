@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { parseUnifiedDiff, prepareDiff, stripIgnoredFiles } from './diff.js';
+import { parseUnifiedDiff, prepareDiff } from './diff.js';
+
+/** The raw text the engine gets once ignored files are dropped. */
+const stripIgnoredFiles = (raw: string) => prepareDiff(raw).diff.raw;
 
 /**
  * Sanity test for the self-authored unified-diff parser (agent-runner cannot
- * import the server's `git/diff-parser.ts` — outside owned paths and would
- * break the ncc bundle's self-containment). Must produce the exact
+ * import the server's `modules/reviews/diff.ts` — it is not part of the bundled
+ * packages). Must produce the exact
  * `UnifiedDiff`/`DiffHunk` shape the citation-grounding gate needs: per-file
  * hunks with the set of new-side line numbers they cover.
  */
@@ -194,5 +197,29 @@ describe('prepareDiff', () => {
     expect(deleted).toEqual(['auth.ts']);
     expect(diff.files).toEqual([]);
     expect(diff.raw).toContain('-a'); // the model still sees the deletion in single-pass
+  });
+
+  it('merges files whose names decode to the same path, so neither hides the other', () => {
+    const { diff } = prepareDiff(
+      [
+        'diff --git "a/x\\\\t.js" "b/x\\\\t.js"', '--- "a/x\\\\t.js"', '+++ "b/x\\\\t.js"', '@@ -50,0 +50,1 @@', '+evil();',
+        'diff --git "a/x\\t.js" "b/x\\t.js"', '--- "a/x\\t.js"', '+++ "b/x\\t.js"', '@@ -1,0 +1,1 @@', '+ok();', '',
+      ].join('\n'),
+    );
+    expect(diff.files).toHaveLength(1);
+    expect(diff.files[0]!.hunks.flatMap((h) => h.newLineNumbers)).toEqual([50, 1]);
+    expect(diff.files[0]!.additions).toBe(2);
+  });
+
+  it('names files without a text diff, and changes to the reviewer config', () => {
+    const { noText, config } = prepareDiff(
+      [
+        'diff --git a/evil.so b/evil.so', 'new file mode 100755', 'index 000..111', 'Binary files /dev/null and b/evil.so differ',
+        'diff --git a/old.ts b/new.ts', 'similarity index 100%', 'rename from old.ts', 'rename to new.ts',
+        ...section('.devdigest/agents/a.yaml'), '',
+      ].join('\n'),
+    );
+    expect(noText).toEqual(['evil.so', 'new.ts']);
+    expect(config).toEqual(['.devdigest/agents/a.yaml']);
   });
 });

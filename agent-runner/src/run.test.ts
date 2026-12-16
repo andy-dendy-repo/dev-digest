@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { LLMProvider, StructuredResult, Review, CiResultArtifact } from '@devdigest/shared';
@@ -216,7 +216,7 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
       baseDeps({ llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW }),
     );
 
-    expect(result.exitCode).toBeDefined();
+    expect(result.error).toBeUndefined();
     expect(stub.capturedMessages).toHaveLength(1);
     const userMessage = stub.capturedMessages[0]!.find((m) => m.role === 'user')!.content;
     const systemMessage = stub.capturedMessages[0]!.find((m) => m.role === 'system')!.content;
@@ -360,6 +360,7 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     });
 
     expect(result.posted!.payload).toEqual(directPayload);
+    expect(runnerStub.capturedMessages).toEqual(directStub.capturedMessages);
   });
 
   /** Strip every fenced block, leaving only the text the model may treat as instructions. */
@@ -499,5 +500,111 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(body).toContain('THE CRITICAL ONE');
     expect(body).toMatch(/shortened/i);
     expect(result.artifact!.findings_count).toBe(151);
+  });
+
+  it('a misspelled manifest key fails the run instead of falling back to the default gate', async () => {
+    writeFileSync(
+      path.join(dir, 'agents', 'security-reviewer.yaml'),
+      VALID_MANIFEST_YAML.replace('ci_fail_on', 'ci_failon'),
+    );
+    const result = await runCi(baseDeps({ fetchDiff: async () => FIXTURE_DIFF_RAW }));
+    expect(result.exitCode).toBe(1);
+    expect(result.error).toMatch(/ci_failon/);
+  });
+
+  it.each(['skill', 'manifest'])('a committed %s symlink cannot read a file outside .devdigest', async (kind) => {
+    const outside = mkdtempSync(path.join(tmpdir(), 'devdigest-outside-'));
+    try {
+      const target = path.join(outside, 'target');
+      const manifest = path.join(dir, 'agents', 'security-reviewer.yaml');
+      if (kind === 'skill') {
+        writeFileSync(target, 'OUTSIDE');
+        symlinkSync(target, path.join(dir, 'skills', 's.md'));
+        writeFileSync(manifest, VALID_MANIFEST_YAML.replace('skills: []', 'skills: ["s"]'));
+      } else {
+        writeFileSync(target, VALID_MANIFEST_YAML);
+        rmSync(manifest);
+        symlinkSync(target, manifest);
+      }
+      const stub = makeStubLlm(ALL_HALLUCINATED_REVIEW);
+      const result = await runCi(baseDeps({ llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW }));
+      expect(result.error).toMatch(/outside/);
+      expect(stub.capturedMessages).toHaveLength(0);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('says so in the review when grounding dropped a CRITICAL finding', async () => {
+    const { fetchImpl, calls } = makeFetchRecorder();
+    const result = await runCi(
+      baseDeps({ llm: makeStubLlm(ALL_HALLUCINATED_REVIEW).llm, fetchDiff: async () => FIXTURE_DIFF_RAW, fetchImpl }),
+    );
+    expect(JSON.parse(calls[0]!.body!).body).toMatch(/1 critical finding/);
+    expect(result.dropped).toHaveLength(1);
+  });
+
+  it('fails when the event payload is unreadable, malformed or for another PR', async () => {
+    const eventPath = path.join(dir, 'event.json');
+    for (const content of ['{not json', '{"pull_request":{"number":42,"title":7}}', '{"pull_request":{"number":41}}']) {
+      writeFileSync(eventPath, content);
+      const result = await runCi(
+        baseDeps({
+          env: { GITHUB_REPOSITORY: 'acme/widgets', GITHUB_EVENT_PATH: eventPath, GITHUB_TOKEN: 't', PR_NUMBER: '42' },
+          fetchDiff: async () => FIXTURE_DIFF_RAW,
+        }),
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.error).toMatch(/event payload/i);
+    }
+  });
+
+  it('an empty PR_NUMBER falls back to the event payload', async () => {
+    const { env } = baseDeps();
+    const result = await runCi(baseDeps({ env: { ...env, PR_NUMBER: '' }, fetchDiff: async () => FIXTURE_DIFF_RAW }));
+    expect(result.artifact!.pr_number).toBe(42);
+  });
+
+  it.each([
+    ['JSON', '{"number":42}'],
+    ['an empty body', ''],
+  ])('fails when GitHub answers 200 with %s instead of a diff', async (_name, body) => {
+    const stub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
+    const result = await runCi(
+      baseDeps({ llm: stub.llm, fetchImpl: (async () => new Response(body)) as unknown as FetchLike }),
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.error).toMatch(/not a diff/i);
+    expect(stub.capturedMessages).toHaveLength(0);
+  });
+
+  describe('posting failures', () => {
+    const answering = (statuses: number[]) => {
+      const bodies: Record<string, unknown>[] = [];
+      const fetchImpl = (async (_u: unknown, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response('{}', { status: statuses[bodies.length - 1] ?? 200 });
+      }) as unknown as FetchLike;
+      return { bodies, fetchImpl };
+    };
+
+    it('retries once without inline comments on a 422', async () => {
+      const { bodies, fetchImpl } = answering([422, 200]);
+      const result = await runCi(baseDeps({ fetchDiff: async () => FIXTURE_DIFF_RAW, fetchImpl }));
+      expect(result.error).toBeUndefined();
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0]).toHaveProperty('comments');
+      expect(bodies[1]).not.toHaveProperty('comments');
+    });
+
+    it.each(['github_review', 'pr_comment'] as const)('%s: a failed post exits 1 and keeps the result file', async (postAs) => {
+      const { fetchImpl } = answering([500]);
+      const result = await runCi(
+        baseDeps({ llm: makeStubLlm(ALL_HALLUCINATED_REVIEW).llm, postAs, fetchDiff: async () => FIXTURE_DIFF_RAW, fetchImpl }),
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.error).toMatch(/500/);
+      expect(existsSync(resultPath)).toBe(true);
+    });
   });
 });

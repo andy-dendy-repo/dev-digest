@@ -1,33 +1,29 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { AgentManifest } from '@devdigest/shared';
+import { readDevdigestFile } from './devdigest-files.js';
 import { RunnerError } from './errors.js';
 
 /**
  * Loads and VALIDATES the checked-in `.devdigest/agents/<slug>.yaml` manifest
- * (AC-20). The manifest is written by the studio's export flow
- * (not in this repo yet) and is otherwise untrusted on-disk
- * content by the time it reaches CI — it is schema-validated with the same
- * `AgentManifest` Zod contract before any of its fields (system prompt, model,
- * ci_fail_on) are used to build a review. Fail clearly (a descriptive
- * `RunnerError`) rather than silently defaulting or partially trusting it.
+ * (AC-20). The manifest is written by the studio's export flow (not in this repo
+ * yet) and is otherwise untrusted on-disk content by the time it reaches CI — it
+ * is schema-validated with the same `AgentManifest` Zod contract before any of
+ * its fields (system prompt, model, ci_fail_on) are used to build a review. Fail
+ * clearly (a descriptive `RunnerError`) rather than silently defaulting or
+ * partially trusting it.
  */
 
-export type { AgentManifest } from '@devdigest/shared';
-
-export interface FsDeps {
-  readFile?: typeof readFileSync;
-  readDir?: typeof readdirSync;
-}
+/** Unknown keys are errors: `ci_failon: any` would otherwise mean the default gate. */
+const StrictAgentManifest = AgentManifest.strict();
 
 /** Find the single agent manifest file under `<devdigestDir>/agents/`. */
-export function findManifestPath(devdigestDir: string, deps: FsDeps = {}): string {
-  const readDir = deps.readDir ?? readdirSync;
+export function findManifestPath(devdigestDir: string): string {
   const agentsDir = path.join(devdigestDir, 'agents');
   let entries: string[];
   try {
-    entries = readDir(agentsDir) as unknown as string[];
+    entries = readdirSync(agentsDir);
   } catch (err) {
     throw new RunnerError(
       `Agent manifest directory not found: ${agentsDir} (${(err as Error).message})`,
@@ -45,12 +41,12 @@ export function findManifestPath(devdigestDir: string, deps: FsDeps = {}): strin
   return path.join(agentsDir, yamlFiles[0]!);
 }
 
-/** Read, parse, and Zod-validate the manifest at `manifestPath` (AC-20). */
-export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): AgentManifest {
-  const readFile = deps.readFile ?? readFileSync;
+/** Read, parse, and Zod-validate `<devdigestDir>/agents/<file>.yaml` (AC-20). */
+export function loadAgentManifest(manifestPath: string): AgentManifest {
+  const devdigestDir = path.dirname(path.dirname(manifestPath));
   let raw: string;
   try {
-    raw = readFile(manifestPath, 'utf8') as unknown as string;
+    raw = readDevdigestFile(devdigestDir, path.relative(devdigestDir, manifestPath));
   } catch (err) {
     throw new RunnerError(
       `Cannot read agent manifest at ${manifestPath}: ${(err as Error).message}`,
@@ -59,14 +55,15 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
 
   let parsed: unknown;
   try {
-    parsed = parseYaml(raw);
+    // 'error': the default also prints warnings, with manifest text, to the CI log.
+    parsed = parseYaml(raw, { logLevel: 'error' });
   } catch (err) {
     throw new RunnerError(
       `Agent manifest at ${manifestPath} is not valid YAML: ${(err as Error).message}`,
     );
   }
 
-  const result = AgentManifest.safeParse(parsed);
+  const result = StrictAgentManifest.safeParse(parsed);
   if (!result.success) {
     const issues = result.error.issues
       .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
@@ -77,7 +74,6 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
 }
 
 /** Convenience: locate + load + validate in one call. */
-export function loadManifest(devdigestDir: string, deps: FsDeps = {}): AgentManifest {
-  const manifestPath = findManifestPath(devdigestDir, deps);
-  return loadAgentManifest(manifestPath, deps);
+export function loadManifest(devdigestDir: string): AgentManifest {
+  return loadAgentManifest(findManifestPath(devdigestDir));
 }
