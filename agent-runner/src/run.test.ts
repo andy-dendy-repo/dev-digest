@@ -399,6 +399,18 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(existsSync(resultPath)).toBe(false);
   });
 
+  it('a skill slug cannot point outside .devdigest/skills', async () => {
+    writeFileSync(path.join(dir, 'outside.md'), 'secret notes');
+    writeFileSync(
+      path.join(dir, 'agents', 'security-reviewer.yaml'),
+      VALID_MANIFEST_YAML.replace('skills: []', 'skills: ["../outside"]'),
+    );
+    const stub = makeStubLlm(GROUNDED_PLUS_HALLUCINATED_REVIEW);
+    const result = await runCi(baseDeps({ llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW }));
+    expect(result.error).toMatch(/Invalid skill slug/);
+    expect(stub.capturedMessages).toHaveLength(0);
+  });
+
   it('a manifest for another provider fails instead of being sent to OpenRouter', async () => {
     writeFileSync(
       path.join(dir, 'agents', 'security-reviewer.yaml'),

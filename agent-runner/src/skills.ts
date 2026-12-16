@@ -15,6 +15,10 @@ export function loadSkillBodies(
   readFile: typeof readFileSync = readFileSync,
 ): string[] {
   return slugs.map((slug) => {
+    // The manifest is repo content: `../x` must not read files outside `skills/`.
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(slug)) {
+      throw new RunnerError(`Invalid skill slug in the agent manifest: ${JSON.stringify(slug)}`);
+    }
     const skillPath = path.join(devdigestDir, 'skills', `${slug}.md`);
     try {
       return readFile(skillPath, 'utf8') as unknown as string;
