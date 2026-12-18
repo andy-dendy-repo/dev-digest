@@ -28,6 +28,8 @@ export interface PrContext {
   title: string;
   /** PR body/description (untrusted, author-controlled). */
   body: string;
+  /** PR head commit SHA from the event payload, when present. */
+  headSha?: string;
 }
 
 /** The part of the event payload we use. Non-PR events have no `pull_request`. */
@@ -37,6 +39,7 @@ const EventPayload = z.object({
       number: z.number().int(),
       title: z.string().nullish(),
       body: z.string().nullish(),
+      head: z.object({ sha: z.string().nullish() }).nullish(),
     })
     .nullish(),
 });
@@ -78,5 +81,13 @@ export function resolvePrContext(env: CiEnv): PrContext {
     throw new RunnerError(`PR_NUMBER is ${prNumber}, but the event payload is for PR #${pr.number}`);
   }
 
-  return { owner: match[1]!, repo: match[2]!, prNumber, title: pr?.title ?? '', body: pr?.body ?? '' };
+  const headSha = pr?.head?.sha;
+  return {
+    owner: match[1]!,
+    repo: match[2]!,
+    prNumber,
+    title: pr?.title ?? '',
+    body: pr?.body ?? '',
+    ...(headSha ? { headSha } : {}),
+  };
 }

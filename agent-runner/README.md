@@ -111,7 +111,9 @@ there is no `SecretsProvider` / DI graph to inject from (see `AGENTS.md`).
 | `GITHUB_TOKEN` | when `post_as` ≠ `none` | fetch the diff + post the review/comment; private repos always need it |
 | `GITHUB_REPOSITORY` | yes | `owner/name` of the target repo |
 | `PR_NUMBER` | yes¹ | PR to review |
-| `GITHUB_EVENT_PATH` | auto (GHA) | `pull_request` event payload (title/body/fork) |
+| `GITHUB_EVENT_PATH` | auto (GHA) | `pull_request` event payload (title/body/fork, head SHA) |
+| `GITHUB_REPOSITORY_ID` | auto (GHA) | numeric repository id → `repository_id` in the artifact; omitted if unset or not a positive integer |
+| `GITHUB_RUN_ID` | auto (GHA) | workflow run id → `run_id` in the artifact; omitted if unset or not a positive integer |
 | `DEVDIGEST_DIR` | no | override the `.devdigest` dir (default: `cwd/.devdigest`) |
 | `DEVDIGEST_RESULT_PATH` | no | override artifact path (default: `cwd/devdigest-result.json`) |
 | `DEVDIGEST_POST_AS` | no | `github_review` (default) \| `pr_comment` \| `none`; any other value is an error |

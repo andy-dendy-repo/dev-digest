@@ -16,6 +16,7 @@ is the single source of truth.
 - [pr-brief.md](pr-brief.md) — how the PR Brief (summary, risks, review focus) is generated from computed facts, budgeted, validated, cached, marked stale and linked into Files changed
 - [adr/](adr/0001-scope-filter.md) — 0001 scope filter · 0002 DocFetcher SSRF design · 0003 Smart Diff rule order · 0004 Blast radius grouping · 0005 Project context storage and source · 0006 PR Brief facts-only input and budget · 0007 PR Brief cache and staleness · 0008 PR Brief in-flight join and abandoned-call guard
 - Multi-Agent Review: [server/docs/multi-agent-runs.md](../server/docs/multi-agent-runs.md) (API, grouping, ADR 0001) · [client/docs/multi-agent-review.md](../client/docs/multi-agent-review.md) (UI)
+- [adr/0009](adr/0009-ci-results-pulled-and-verified.md) — Export to CI: results are pulled and verified against GitHub's run record, not pushed (see [server/docs/export-to-ci.md](../server/docs/export-to-ci.md))
 - Module-level docs: `server/docs/` · `client/docs/` · `reviewer-core/docs/` · `e2e/docs/`
 
 ## Layout

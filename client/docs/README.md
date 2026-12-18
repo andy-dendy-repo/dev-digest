@@ -8,6 +8,7 @@ is the single source of truth.
 
 ## Contents
 - [multi-agent-review.md](multi-agent-review.md) — the PR-page agent picker, `/multi-agent-review` (recent runs, Configure run) and the results page (Columns | Tabs, disagreements, live logs)
+- [export-to-ci-ui.md](export-to-ci-ui.md) — agent CI tab, Export to CI wizard and CI Runs page
 
 ## Layout
 - `architecture.md` — how this part is put together (diagrams welcome; mermaid renders on GitHub)

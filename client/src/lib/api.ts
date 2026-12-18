@@ -18,10 +18,28 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+/** Normalizes a non-2xx response into an ApiError (JSON error envelope when present). */
+async function toApiError(res: Response): Promise<ApiError> {
+  let code: string | undefined;
+  let message = `${res.status} ${res.statusText}`;
+  let details: unknown;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    const body = await res.json();
+    if (body?.error) {
+      code = body.error.code;
+      message = body.error.message ?? message;
+      details = body.error.details;
+    }
+  } catch {
+    /* non-JSON error body */
+  }
+  return new ApiError(message, res.status, code, details);
+}
+
+/** fetch() with network failures normalized to ApiError. */
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE}${path}`, {
       ...init,
       headers: {
         // Only declare a JSON body when one is actually sent — otherwise a
@@ -40,26 +58,20 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       e
     );
   }
+}
 
-  if (!res.ok) {
-    let code: string | undefined;
-    let message = `${res.status} ${res.statusText}`;
-    let details: unknown;
-    try {
-      const body = await res.json();
-      if (body?.error) {
-        code = body.error.code;
-        message = body.error.message ?? message;
-        details = body.error.details;
-      }
-    } catch {
-      /* non-JSON error body */
-    }
-    throw new ApiError(message, res.status, code, details);
-  }
-
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
+  if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** Like `apiFetch`, for endpoints that answer with a file (e.g. a zip). */
+export async function apiFetchBlob(path: string, init?: RequestInit): Promise<Blob> {
+  const res = await request(path, init);
+  if (!res.ok) throw await toApiError(res);
+  return res.blob();
 }
 
 export const api = {

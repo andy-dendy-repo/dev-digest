@@ -387,6 +387,60 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     }
   });
 
+  it('AC-74: the artifact names the repository, repository id, run id and head SHA of the workflow run', async () => {
+    const headSha = 'a'.repeat(40);
+    writeFileSync(
+      path.join(dir, 'event.json'),
+      JSON.stringify({ pull_request: { number: 42, title: 't', body: 'b', head: { sha: headSha, repo: { fork: false } } } }),
+    );
+    const result = await runCi(
+      baseDeps({
+        fetchDiff: async () => FIXTURE_DIFF_RAW,
+        env: {
+          GITHUB_REPOSITORY: 'acme/widgets',
+          GITHUB_REPOSITORY_ID: '123456',
+          GITHUB_RUN_ID: '987654321',
+          GITHUB_EVENT_PATH: path.join(dir, 'event.json'),
+          GITHUB_TOKEN: 'ghp_test_token',
+        },
+      }),
+    );
+
+    expect(result.error).toBeUndefined();
+    const written = JSON.parse(readFileSync(resultPath, 'utf8'));
+    expect(written).toMatchObject({
+      repository: 'acme/widgets',
+      repository_id: 123456,
+      run_id: 987654321,
+      head_sha: headSha,
+      pr_number: 42,
+    });
+  });
+
+  it('AC-75: unset or non-numeric ids and a missing head SHA are left out, and the run still completes', async () => {
+    const withIds = await runCi(baseDeps({ fetchDiff: async () => FIXTURE_DIFF_RAW }));
+    const result = await runCi(
+      baseDeps({
+        fetchDiff: async () => FIXTURE_DIFF_RAW,
+        env: {
+          GITHUB_REPOSITORY: 'acme/widgets',
+          GITHUB_REPOSITORY_ID: 'not-a-number',
+          GITHUB_RUN_ID: '-5',
+          GITHUB_EVENT_PATH: path.join(dir, 'event.json'),
+          GITHUB_TOKEN: 'ghp_test_token',
+        },
+      }),
+    );
+
+    expect(result.error).toBeUndefined();
+    expect(result.exitCode).toBe(withIds.exitCode);
+    const written = JSON.parse(readFileSync(resultPath, 'utf8'));
+    expect(written.repository).toBe('acme/widgets');
+    expect(written).not.toHaveProperty('repository_id');
+    expect(written).not.toHaveProperty('run_id');
+    expect(written).not.toHaveProperty('head_sha');
+  });
+
   it('a missing skill file fails the run before any LLM call', async () => {
     writeFileSync(
       path.join(dir, 'agents', 'security-reviewer.yaml'),

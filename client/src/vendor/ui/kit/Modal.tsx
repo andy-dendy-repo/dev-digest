@@ -8,6 +8,8 @@ export function Modal({
   onClose,
   children,
   footer,
+  ariaLabelledBy,
+  ariaLabel,
 }: {
   width?: number;
   title?: React.ReactNode;
@@ -15,6 +17,8 @@ export function Modal({
   onClose?: () => void;
   children?: React.ReactNode;
   footer?: React.ReactNode;
+  ariaLabelledBy?: string;
+  ariaLabel?: string;
 }) {
   return (
     <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}>
@@ -25,6 +29,8 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabel}
         style={{
           position: "relative",
           width,
@@ -50,7 +56,7 @@ export function Modal({
           }}
         >
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
+            <div id={ariaLabelledBy} style={{ fontSize: 16, fontWeight: 700 }}>{title}</div>
             {subtitle && (
               <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>{subtitle}</div>
             )}

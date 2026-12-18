@@ -24,11 +24,13 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-10 — A test-first "404 for a foreign workspace" test passes while the route does not exist.** Add a control request that proves the route is mounted. (`server/test/brief.it.test.ts`)
 - **2026-12-18 — Running `scripts/e2e.sh` while a dev web server of the same checkout is up.** Both run `next dev` in `client/` and share `client/.next`, so the dev server afterwards serves a bundle with the e2e `NEXT_PUBLIC_API_BASE` (dead port): pages show "No repo selected" / load errors with no API request in the network log. Stop the dev web first, and `rm -rf client/.next` before restarting it. (`scripts/e2e.sh`)
 - **2026-12-18 — Letting `test-writer` launch the hermetic e2e.** Its Bash guard rejects env-assignment prefixes (`E2E_PG_PORT=… ./scripts/e2e.sh`), so with non-default ports the main session must run the script. (`.claude/agents/hooks/guard.mjs`)
+- **2026-12-18 — The pr-self-review gate also fires on `gh pr create/merge` for other repos.** `gate.mjs` checks the verdict of the branch in the session cwd, whatever repo `--repo` names. So run `/pr-self-review` before scripting PRs in a demo or target repo, and don't edit code between that review and those commands. (`.claude/skills/pr-self-review/scripts/gate.mjs`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
 - **2026-11-21 — The two `vendor/shared` contract copies have drifted.** Before changing or relying on a Zod contract, `diff -r server/src/vendor/shared client/src/vendor/shared` and update both deliberately, because each package resolves `@devdigest/shared` to its own unlinked copy. (`server/src/vendor/shared`, `client/src/vendor/shared`)
 - **2026-12-03 — A new top-level module needs three tooling edits before an agent can work in it.** Add it to `MODULES` in `.claude/agents/hooks/guard.mjs`, to `PATH_PROFILES["test-paths"].include` in the same file, and route its globs in `.claude/skills/pr-self-review/skill-map.json`; otherwise subagents cannot run its commands, `test-writer` cannot write a test there, and self-review silently skips the new code. (`.claude/agents/hooks/guard.mjs`)
+- **2026-12-18 — Keep the exported manifest path stable per CI installation.** The runner fails when `.devdigest/agents/` holds more than one YAML, and `commitFiles` can only add or update files, never delete. So `ci_installations.agent_slug` is fixed at first install, and exporting a second agent to the same repo is refused. (`server/src/modules/ci/service.ts`, `agent-runner/src/manifest.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -86,6 +88,8 @@ Full /sdd run on one branch (Q1 b): 3 slices, every architecture review clean on
 PR Brief was built on `feat/project-context` (PR #60) in three slices with test-first tasks; the user delegated spec and plan decisions (D1–D24 in the spec). plan-verifier's one spec gap (AC-39 cut order) was settled by rewording the spec to the tested behaviour. The default `risk_brief` model needs an OpenAI key; with only OpenRouter configured, set Settings → Models → Risk Brief.
 ### 2026-12-18 — L07 lab session A: Multi-Agent Review via /sdd, autonomous
 SDD run without a human at the gates (orchestrator answered from LAB.md), in worktree `.claude/worktrees/multi-agent-review` with its own DB/ports (devdigest_mar, 3011/3010, e2e 5441/3111/3110) beside a parallel session. 3 slices, arch review clean each time, plan-verifier 1 gap round. Ownership boundary vs Export to CI held; shared touch points: `container.ts`, `seed.ts`, `nav.ts`, migrations.
+### 2026-12-18 — Export to CI (SPEC-04, L07 lab session B)
+Built the agent CI tab, the 4-step Export to CI wizard (GitHub Actions only), the CI Runs page, the server `ci` module, and pull-based ingest of `devdigest-result` artifacts, verified against GitHub's run record. The runner now writes repository, repository_id, run_id and head_sha. It was verified live on `andy-dendy-repo/devdigest-ci-demo`. Follow-ups: filter `source='ci'` runs in the PR views, and add CI for `agent-runner/`.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

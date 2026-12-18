@@ -27,6 +27,20 @@ vi.mock("@/lib/hooks/agents", () => ({
   useProviderModels: () => ({ data: [{ id: "gpt-4.1", provider: "openai" }] }),
 }));
 
+vi.mock("@/lib/hooks/ci", () => ({
+  useAgentCi: () => ({
+    data: { installations: [], runs: [], active_repos: 0 },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useUpdateCi: () => ({ mutate: vi.fn(), isPending: false, isError: false, data: undefined }),
+  useCiPreview: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useExportCi: () => ({ mutate: vi.fn(), isPending: false }),
+  useCiZip: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/lib/hooks/repos", () => ({ useRepos: () => ({ data: [] }) }));
+
 import { AgentDetailView } from "./AgentDetailView";
 
 const AgentEditorPage = () => <AgentDetailView id="ag1" />;
@@ -65,6 +79,20 @@ describe("AgentDetailView", () => {
     const { user } = renderWithProviders(<AgentEditorPage />);
     await user.click(screen.getByText("Style Reviewer"));
     expect(h.push).toHaveBeenCalledWith("/agents/ag2?tab=config");
+  });
+
+  it("offers a CI tab selected through ?tab=ci (AC-2)", async () => {
+    const { user } = renderWithProviders(<AgentEditorPage />);
+    expect(screen.queryByRole("heading", { name: "CI deployment" })).not.toBeInTheDocument();
+    await user.click(screen.getByText("CI", { selector: "button, button *" }));
+    expect(h.replace).toHaveBeenCalledWith("/agents/ag1?tab=ci");
+  });
+
+  it("shows the CI deployment section when the URL selects the CI tab (AC-1, 2)", () => {
+    h.search = new URLSearchParams("tab=ci");
+    renderWithProviders(<AgentEditorPage />);
+    expect(screen.getByRole("heading", { name: "CI deployment" })).toBeInTheDocument();
+    expect(screen.queryByText("Save agent")).not.toBeInTheDocument();
   });
 
   it("marks a disabled agent", () => {

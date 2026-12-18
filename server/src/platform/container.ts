@@ -75,6 +75,9 @@ import { ProjectContextRepository } from '../modules/project-context/repository.
 import { ProjectContextService } from '../modules/project-context/service.js';
 import { DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
+import { FsRunnerBundleSource } from '../adapters/runner-bundle/fs-runner-bundle.js';
+import { CiRepository } from '../modules/ci/repository.js';
+import type { CiStore, RunnerBundleSource } from '../modules/ci/ports.js';
 
 /**
  * DI container. One per app instance. Holds config, db, the JobRunner,
@@ -117,6 +120,10 @@ export interface ContainerOverrides {
   cloneReader?: CloneReader;
   /** Discovery + contained reads of project-context documents — tests inject a `MockContextFiles`. */
   contextFiles?: ContextFilesPort;
+  /** CI installations / runs store — tests may inject a fake `CiStore`. */
+  ciRepo?: CiStore;
+  /** Built agent-runner bundle — tests inject a `MockRunnerBundleSource`. */
+  runnerBundle?: RunnerBundleSource;
 }
 
 export class Container {
@@ -160,6 +167,8 @@ export class Container {
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
+  private _ciRepo?: CiStore;
+  private _runnerBundle?: RunnerBundleSource;
 
   constructor(config: AppConfig, db: Db, private overrides: ContainerOverrides = {}) {
     this.config = config;
@@ -184,6 +193,18 @@ export class Container {
 
   get skillsRepo(): SkillsPort {
     return (this._skillsRepo ??= new SkillsRepository(this.db));
+  }
+
+  /** Export-to-CI installations and ingested CI runs. */
+  get ciRepo(): CiStore {
+    if (this.overrides.ciRepo) return this.overrides.ciRepo;
+    return (this._ciRepo ??= new CiRepository(this.db));
+  }
+
+  /** The built runner shipped by Export-to-CI. */
+  runnerBundle(): RunnerBundleSource {
+    if (this.overrides.runnerBundle) return this.overrides.runnerBundle;
+    return (this._runnerBundle ??= new FsRunnerBundleSource(this.config.agentRunnerBundlePath));
   }
 
   get conventionsRepo(): ConventionsPort {

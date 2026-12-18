@@ -36,6 +36,13 @@ import { redact, redactPayload } from './redact.js';
  * exception is a failed post: the result file is already written by then.
  */
 
+/** A GitHub-provided numeric id, or undefined when unset or not a positive integer. */
+function positiveInt(value: string | undefined): number | undefined {
+  if (!value || !/^\d+$/.test(value)) return undefined;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}
+
 export interface RunCiDeps {
   /** Directory containing `agents/` and `skills/` (checked-in `.devdigest/`). */
   devdigestDir: string;
@@ -158,6 +165,10 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       durationMs,
       agent: manifest.name,
       prNumber: ctx.prNumber,
+      repository: deps.env.GITHUB_REPOSITORY,
+      repositoryId: positiveInt(deps.env.GITHUB_REPOSITORY_ID),
+      runId: positiveInt(deps.env.GITHUB_RUN_ID),
+      headSha: ctx.headSha,
     });
     writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
 
