@@ -16,8 +16,9 @@ export function RefreshSummary({ result }: { result: CiRefreshResult }) {
       </div>
       {hasDetails && (
         <ul style={s.summaryList}>
-          {result.rejected.map((r) => (
-            <li key={`${r.repo}#${r.github_run_id}`}>
+          {result.rejected.map((r, i) => (
+            // One run can be rejected once per installation on the same repo, so the index keeps keys unique.
+            <li key={`${r.repo}#${r.github_run_id}#${i}`}>
               {t("runs.rejectedItem", {
                 repo: r.repo,
                 runId: r.github_run_id,
@@ -25,8 +26,8 @@ export function RefreshSummary({ result }: { result: CiRefreshResult }) {
               })}
             </li>
           ))}
-          {result.failed.map((f) => (
-            <li key={f.repo}>{t("runs.failedItem", { repo: f.repo, message: f.message })}</li>
+          {result.failed.map((f, i) => (
+            <li key={`${f.repo}#${i}`}>{t("runs.failedItem", { repo: f.repo, message: f.message })}</li>
           ))}
         </ul>
       )}
