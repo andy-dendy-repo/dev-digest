@@ -243,6 +243,35 @@ d('CiRepository (real Postgres)', () => {
     expect(await repo.knownRunIds([])).toEqual(new Set());
   });
 
+  it('repoLearnings returns only repo-scoped learnings of the given repo (AC-56, R8)', async () => {
+    const mkRepo = async (name: string) => {
+      const [r] = await pg.handle.db
+        .insert(t.repos)
+        .values({ workspaceId: ws, owner: 'acme', name, fullName: `acme/${name}` })
+        .returning();
+      return r!.id;
+    };
+    const mine = await mkRepo('learn-mine');
+    const other = await mkRepo('learn-other');
+    const mem = (content: string, over: Partial<typeof t.memory.$inferInsert>) =>
+      pg.handle.db
+        .insert(t.memory)
+        .values({ workspaceId: ws, repoId: mine, scope: 'repo', kind: 'learning', content, ...over });
+    await mem('LEARN-MINE', { confidence: 0.9 });
+    await mem('NOT-A-LEARNING', { kind: 'convention' });
+    await mem('OTHER-REPO', { repoId: other });
+    await mem('NULL-REPO', { repoId: null });
+    await mem('GLOBAL-SCOPE', { scope: 'global' });
+
+    const got = await repo.repoLearnings(ws, mine);
+
+    expect(got.map((l) => l.content)).toEqual(['LEARN-MINE']);
+    expect(got[0]).toMatchObject({ confidence: 0.9 });
+    expect(await repo.repoLearnings(ws, other)).toEqual([
+      expect.objectContaining({ content: 'OTHER-REPO' }),
+    ]);
+  });
+
   it('listRuns is newest first and scoped to the workspace; setLastIngested persists', async () => {
     const inst = await install({ repoGithubId: 209, repo: 'acme/ordering' });
     const older = runInsert(inst.id, { ran_at: '2020-01-01T00:00:00.000Z' });

@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildTestApp as buildApp } from './helpers/app.js';
 import { loadConfig } from '../src/platform/config.js';
+import { eq } from 'drizzle-orm';
 import { seed } from '../src/db/seed.js';
+import { agentRuns, ciInstallations, pullRequests, repos, workspaces } from '../src/db/schema.js';
 import { MockGitClient, MockGitHubClient, MockRunnerBundleSource } from '../src/adapters/mocks.js';
 import type { MockGitHubOptions } from '../src/adapters/mocks.js';
 import { writeZip } from '../src/modules/ci/zip.js';
@@ -214,6 +216,95 @@ d('Export-to-CI routes', () => {
       source: 'ci',
       pr_number: 3,
     });
+    await app.close();
+  });
+
+  it('an API key sent in the body never reaches the response, the stored row or the committed files (AC-35)', async () => {
+    const KEY = 'sk-or-v1-fake-AC35';
+    const { app, github } = await makeApp();
+    const agent = await createAgent(app);
+    const payload = body({ openrouter_api_key: KEY });
+
+    const preview = await app.inject({ method: 'POST', url: `/agents/${agent.id}/ci/preview`, payload });
+    const exported = await app.inject({ method: 'POST', url: `/agents/${agent.id}/export-ci`, payload });
+
+    expect([200, 422]).toContain(preview.statusCode);
+    expect([200, 422]).toContain(exported.statusCode);
+    expect(preview.body).not.toContain(KEY);
+    expect(exported.body).not.toContain(KEY);
+    expect(JSON.stringify(github.committed)).not.toContain(KEY);
+    expect(JSON.stringify(github.openedPrs)).not.toContain(KEY);
+    const rows = await pg.handle.db.select().from(ciInstallations);
+    expect(JSON.stringify(rows)).not.toContain(KEY);
+    const overview = await app.inject({ method: 'GET', url: `/agents/${agent.id}/ci` });
+    expect(overview.body).not.toContain(KEY);
+    await app.close();
+  });
+
+  it('export with an unknown / non-editable file path → 422 naming the path (AC-59)', async () => {
+    const { app, github } = await makeApp();
+    const agent = await createAgent(app);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/agents/${agent.id}/export-ci`,
+      payload: body({ files: [{ path: '.github/workflows/other.yml', contents: 'x' }] }),
+    });
+
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain('.github/workflows/other.yml');
+    expect(github.committed).toHaveLength(0);
+    await app.close();
+  });
+
+  it('GET /pulls/:id/runs still returns 200 once a CI run is linked to the imported PR (Q5)', async () => {
+    const runId = 880_002;
+    const [w] = await pg.handle.db.select().from(workspaces);
+    const [r] = await pg.handle.db
+      .insert(repos)
+      .values({ workspaceId: w!.id, owner: 'acme', name: 'widgets', fullName: 'acme/widgets' })
+      .returning();
+    const [pr] = await pg.handle.db
+      .insert(pullRequests)
+      .values({ workspaceId: w!.id, repoId: r!.id, number: 4, title: 't', author: 'a', branch: 'b', base: 'main', headSha: SHA })
+      .returning();
+    const { app } = await makeApp((repoId) => ({
+      workflowRuns: [
+        {
+          id: runId,
+          headSha: SHA,
+          conclusion: 'success',
+          htmlUrl: `https://github.com/acme/widgets/actions/runs/${runId}`,
+          prNumbers: [4],
+          repositoryFullName: 'acme/widgets',
+          startedAt: '2026-12-18T10:00:00Z',
+        },
+      ],
+      artifacts: { [runId]: [{ id: 56, name: RESULT_ARTIFACT_NAME, sizeInBytes: 200, expired: false }] },
+      artifactZips: {
+        56: writeZip([
+          {
+            path: RESULT_FILE,
+            contents: JSON.stringify({
+              findings_count: 1, critical: 0, warning: 1, suggestion: 0, cost_usd: 0.01, duration_ms: 2000,
+              agent: `CI Route Agent ${agentSeq + 1}`, version: '1', pr_number: 4, repository: 'acme/widgets',
+              repository_id: repoId, run_id: runId, head_sha: SHA,
+            }),
+          },
+        ]),
+      },
+    }));
+    const agent = await createAgent(app);
+    await app.inject({ method: 'POST', url: `/agents/${agent.id}/export-ci`, payload: body() });
+    const refresh = await app.inject({ method: 'POST', url: '/ci/runs/refresh', payload: { agent_id: agent.id } });
+    expect(refresh.json()).toMatchObject({ ingested: 1 });
+    const linked = await pg.handle.db.select().from(agentRuns).where(eq(agentRuns.prId, pr!.id));
+    expect(linked).toHaveLength(1);
+
+    const res = await app.inject({ method: 'GET', url: `/pulls/${pr!.id}/runs` });
+
+    expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.json())).toBe(true);
     await app.close();
   });
 
