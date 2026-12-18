@@ -192,7 +192,7 @@ One branch, `feat/export-to-ci`, with three sequential slices. Each slice is a r
 - [ ] T14 CI tab → AC-1–AC-16 → `CiTab.test.tsx`
 - [ ] T15 Export wizard → AC-17–AC-39, AC-44, 45, 47 → `ExportWizard.test.tsx` + one test per step
 - [ ] T16 CI Runs page + nav → AC-96–AC-104 → `CiRunsView.test.tsx`
-- [ ] T17 e2e smoke flow → AC-96, AC-101 → `15-ci-runs.flow.json`
+- [ ] T17 e2e smoke flow → AC-96, AC-101 → `16-ci-runs.flow.json`
 - [ ] T18 Verify (plan-verifier, read-only) → all ACs → traceability matrix
 
 ### T1. Shared contracts (module: shared) → AC-76
@@ -477,7 +477,7 @@ One branch, `feat/export-to-ci`, with three sequential slices. Each slice is a r
 - Done when: client commands pass; the `nav.ts` diff is additive only.
 
 ### T17. e2e smoke flow (module: e2e) → AC-96, AC-101
-- Files: create `e2e/specs/15-ci-runs.flow.json`: open `{BASE}/ci-runs` → wait for "CI Runs" → wait for "No CI runs yet".
+- Files: create `e2e/specs/16-ci-runs.flow.json`: open `{BASE}/ci-runs` → wait for "CI Runs" → wait for "No CI runs yet".
 - Why only this: the hermetic stack (`scripts/e2e.sh:125-134`) runs the real server with no GitHub mock or env switch, so preview, export and refresh would call real GitHub. A deeper flow is expensive and is skipped.
 - Done when: `npm run typecheck` (cwd e2e) passes; `npm run e2e:hermetic` is run by the main session if agent-browser is available.
 
@@ -514,7 +514,7 @@ One branch, `feat/export-to-ci`, with three sequential slices. Each slice is a r
 | AC-80–86, 90, 91 | P1 | T5, T7, T10 | ci-zip.test.ts, ci-ingest.test.ts, ci-refresh.test.ts | — |
 | AC-92 | P1 | T8, T11 | ci-repository.it.test.ts, ci-routes.it.test.ts | — |
 | AC-95 | P2 | T8, T10 | ci-repository.it.test.ts, ci-refresh.test.ts | — |
-| AC-96–102, 104 | P1 | T13, T16, T17 | CiRunsView.test.tsx, GithubLink.test.tsx, 15-ci-runs.flow.json | — |
+| AC-96–102, 104 | P1 | T13, T16, T17 | CiRunsView.test.tsx, GithubLink.test.tsx, 16-ci-runs.flow.json | — |
 | AC-103 | P2 | T16 | CiRunsView.test.tsx | — |
 
 ## Verification
