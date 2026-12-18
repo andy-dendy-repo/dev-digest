@@ -96,7 +96,7 @@ pull them, and it must not trust what it pulls.
 ### Wizard — Configure (mockup 09, corrected)
 - [ ] AC-31 (P1, ubiquitous) — The Configure step shall show trigger toggles `pull_request:opened` (on), `pull_request:synchronize` (on) and `pull_request:reopened` (off) by default.
 - [ ] AC-32 (P1, state) — WHILE no trigger is on, the Configure step's Continue button shall be disabled.
-- [ ] AC-33 (P1, ubiquitous) — The Configure step shall show a "Secrets expected" block with `OPENROUTER_API_KEY` and its status (set · not set · unknown) and `GITHUB_TOKEN` with the status "auto".
+- [ ] AC-33 (P1, ubiquitous) — The Configure step shall show a "Secrets expected" block with `OPENROUTER_API_KEY` and its status, shown as "ready" (set) · "not set" · "unknown", and `GITHUB_TOKEN` shown as "ready" (provided automatically by Actions). Wording follows the lab brief ("not set / ready").
 - [ ] AC-34 (P1, state) — WHILE the `OPENROUTER_API_KEY` status is "not set" or "unknown", the secrets block shall show the hint `gh secret set OPENROUTER_API_KEY --repo <owner/name>` and say that the secret is set in the repository's Actions secrets.
 - [ ] AC-35 (P1, ubiquitous) — The wizard shall contain no input that accepts a secret value.
 - [ ] AC-36 (P1, ubiquitous) — The Configure step shall offer "Post results as": GitHub review (recommended, default) · PR comment · None (exit code only).

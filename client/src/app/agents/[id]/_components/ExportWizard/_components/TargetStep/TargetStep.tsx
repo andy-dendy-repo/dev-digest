@@ -45,6 +45,7 @@ export function TargetStep({ repo, onRepo }: { repo: string; onRepo: (repo: stri
           list={REPO_LIST_ID}
           autoComplete="off"
           spellCheck={false}
+          aria-label={t("wizard.target.repoLabel")}
           aria-invalid={showInvalid}
         />
         <datalist id={REPO_LIST_ID}>

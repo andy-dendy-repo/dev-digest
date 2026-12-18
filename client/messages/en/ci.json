@@ -74,10 +74,11 @@
     "title": "Export to CI",
     "subtitle": "Run {agentName} automatically on pull requests",
     "back": "Back",
+    "installButton": "Install",
     "continue": "Continue",
     "install": {
       "openPrTitle": "Open a PR with these files",
-      "openPrBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
+      "openPrBody": "DevDigest opens a PR in <mono>{repo}</mono> titled “Add DevDigest CI review” with the {count} generated files.",
       "zipTitle": "Copy files as a zip",
       "zipBody": "add them manually",
       "recommended": "recommended",
@@ -140,12 +141,13 @@
         "GITHUB_TOKEN": "Auto-provided by Actions"
       },
       "secretStatus": {
-        "set": "set",
+        "set": "ready",
         "not_set": "not set",
         "unknown": "unknown",
-        "auto": "auto"
+        "auto": "ready"
       },
-      "secretHint": "Set {name} in the repository’s Actions secrets before the workflow runs:",
+      "secretsNote": "Add these to your repo’s Actions secrets before the workflow runs.",
+      "secretHint": "Set {name} from your terminal:",
       "secretCommand": "gh secret set {name} --repo {repo}",
       "postResults": "Post results as",
       "postAs": {
@@ -154,7 +156,7 @@
         "none": "None (exit code only)"
       },
       "recommended": "recommended",
-      "failOn": "Fail CI on: {value} — make devdigest-review a required status check in a branch ruleset to block merges.",
+      "failOn": "<b>Fail CI on</b>: {value} — make devdigest-review a <b>required status check</b> in a branch ruleset to block merges.",
       "editedNote": "The workflow was edited in the Preview step and is shipped as written, so these options are locked."
     }
   }

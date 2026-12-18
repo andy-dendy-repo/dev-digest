@@ -7,18 +7,22 @@ export function Textarea({
   placeholder,
   rows = 5,
   mono,
+  wrap,
 }: {
   value: string;
   onChange?: (v: string) => void;
   placeholder?: string;
   rows?: number;
   mono?: boolean;
+  /** "off" keeps long lines unwrapped and scrolls horizontally. */
+  wrap?: "soft" | "off";
 }) {
   return (
     <textarea
       className={mono ? "mono" : undefined}
       value={value}
       rows={rows}
+      wrap={wrap}
       placeholder={placeholder}
       onChange={(e) => onChange?.(e.target.value)}
       style={{
@@ -32,6 +36,7 @@ export function Textarea({
         fontSize: 14,
         lineHeight: 1.55,
         outline: "none",
+        ...(wrap === "off" ? { whiteSpace: "pre", overflowX: "auto" } : null),
       }}
     />
   );

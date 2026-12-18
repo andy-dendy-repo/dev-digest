@@ -76,6 +76,7 @@ export function CiTab({ agent }: { agent: Agent }) {
           body={t("tab.emptyBody")}
           cta={t("tab.addToCi")}
           onCta={openWizard}
+          ctaKind="primary"
         />
       ) : (
         <div style={s.stack}>

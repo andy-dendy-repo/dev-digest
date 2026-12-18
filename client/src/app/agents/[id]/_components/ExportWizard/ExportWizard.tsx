@@ -14,6 +14,7 @@ import { MODAL_WIDTH, STEP_KEYS } from "./constants";
 import { isEdited, isWorkflowPath } from "./helpers";
 import { useExportWizard } from "./useExportWizard";
 
+const TITLE_ID = "export-wizard-title";
 const STEPS_PAD = "16px 24px";
 const FOOTER_STYLE: React.CSSProperties = { display: "flex", alignItems: "center", gap: 10 };
 
@@ -40,7 +41,7 @@ export function ExportWizard({ agent, onClose }: { agent: Agent; onClose: () => 
           </Button>
         ) : state.step === "install" ? (
           <Button kind="primary" icon="Check" onClick={w.install} disabled={w.installing || !state.preview}>
-            {w.installing ? t("wizard.installing") : t("wizard.install")}
+            {w.installing ? t("wizard.installing") : t("wizard.installButton")}
           </Button>
         ) : (
           <Button kind="primary" iconRight="ArrowRight" onClick={w.next} disabled={!w.canContinue}>
@@ -55,6 +56,7 @@ export function ExportWizard({ agent, onClose }: { agent: Agent; onClose: () => 
     <Modal
       width={MODAL_WIDTH}
       title={t("wizard.title")}
+      ariaLabelledBy={TITLE_ID}
       subtitle={t("wizard.subtitle", { agentName: agent.name })}
       onClose={onClose}
       footer={footer}

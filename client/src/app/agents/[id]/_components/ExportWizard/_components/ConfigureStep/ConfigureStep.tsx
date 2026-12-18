@@ -77,12 +77,13 @@ export function ConfigureStep({
                   ? t(`wizard.configure.secretDesc.${x.name}`)
                   : null}
               </span>
-              <Badge dot color={STATUS_COLOR[x.status]} bg="transparent">
+              <Badge dot color={STATUS_COLOR[x.status]}>
                 {t(`wizard.configure.secretStatus.${x.status}`)}
               </Badge>
             </div>
           ))}
         </div>
+        <div style={s.hint}>{t("wizard.configure.secretsNote")}</div>
         {needsHint && (
           <div style={s.hint}>
             {t("wizard.configure.secretHint", { name: OPENROUTER_SECRET })}
@@ -108,7 +109,7 @@ export function ConfigureStep({
 
       <div style={s.info}>
         <Icon.Info size={16} />
-        <span>{t("wizard.configure.failOn", { value: failOn })}</span>
+        <span>{t.rich("wizard.configure.failOn", { value: failOn, b: (chunks) => <strong>{chunks}</strong> })}</span>
       </div>
     </div>
   );

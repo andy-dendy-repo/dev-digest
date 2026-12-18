@@ -51,7 +51,7 @@ export function FileViewer({
         ) : editable ? (
           <label>
             <span style={s.srOnly}>{t("wizard.preview.fileLabel", { path: file.path })}</span>
-            <Textarea value={contentsOf(file, edits)} onChange={(v) => onEdit(file, v)} rows={EDITOR_ROWS} mono />
+            <Textarea value={contentsOf(file, edits)} onChange={(v) => onEdit(file, v)} rows={EDITOR_ROWS} mono wrap="off" />
           </label>
         ) : (
           <pre className="mono" style={s.pre}>

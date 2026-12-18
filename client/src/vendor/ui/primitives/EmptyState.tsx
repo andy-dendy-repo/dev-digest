@@ -9,6 +9,7 @@ export function EmptyState({
   cta,
   onCta,
   ctaLoading,
+  ctaKind = "secondary",
 }: {
   icon?: IconName;
   title: string;
@@ -16,6 +17,7 @@ export function EmptyState({
   cta?: string;
   onCta?: () => void;
   ctaLoading?: boolean;
+  ctaKind?: "primary" | "secondary";
 }) {
   const I = icon ? Icon[icon] : null;
   return (
@@ -55,7 +57,7 @@ export function EmptyState({
       )}
       {cta && (
         <div style={{ marginTop: 12 }}>
-          <Button kind="secondary" icon="Plus" onClick={onCta} loading={ctaLoading}>
+          <Button kind={ctaKind} icon="Plus" onClick={onCta} loading={ctaLoading}>
             {cta}
           </Button>
         </div>

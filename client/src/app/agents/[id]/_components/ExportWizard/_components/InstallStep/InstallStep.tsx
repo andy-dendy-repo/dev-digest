@@ -67,7 +67,11 @@ export function InstallStep({
               </Badge>
             </span>
           </div>
-          <div style={s.optionBody}>{t("wizard.install.openPrBody", { repo, count: fileCount })}</div>
+          <div style={s.optionBody}>{t.rich("wizard.install.openPrBody", {
+              repo,
+              count: fileCount,
+              mono: (chunks) => <span className="mono">{chunks}</span>,
+            })}</div>
         </label>
         <label style={s.option(method === "zip")}>
           <div style={s.optionHead}>

@@ -236,7 +236,8 @@ describe("ExportWizard", () => {
     expect(screen.getByText("OPENROUTER_API_KEY")).toBeInTheDocument();
     expect(screen.getByText("not set")).toBeInTheDocument();
     expect(screen.getByText("GITHUB_TOKEN")).toBeInTheDocument();
-    expect(screen.getByText("auto")).toBeInTheDocument();
+    // AC-33: GITHUB_TOKEN is provided by Actions, so its badge reads "ready"
+    expect(screen.getByText("ready")).toBeInTheDocument();
     expect(screen.getByText("gh secret set OPENROUTER_API_KEY --repo acme/api")).toBeInTheDocument();
     expect(screen.getByText(/Actions secrets/)).toBeInTheDocument();
 
@@ -247,7 +248,13 @@ describe("ExportWizard", () => {
     expect(screen.getByRole("radio", { name: /GitHub review/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /PR comment/ })).toBeEnabled();
     expect(screen.getByRole("radio", { name: /None \(exit code only\)/ })).toBeEnabled();
-    expect(screen.getByText(/Fail CI on: warning — make devdigest-review a required status check/)).toBeInTheDocument();
+    // the note is rich text (bold parts), so match the whole element's text content
+    const failOnNote = screen.getByText(
+      (_content, el) =>
+        el?.tagName === "SPAN" &&
+        /Fail CI on: warning — make devdigest-review a required status check/.test(el.textContent ?? ""),
+    );
+    expect(failOnNote).toBeInTheDocument();
 
     // Continue needs at least one trigger
     await user.click(screen.getByRole("checkbox", { name: /pull_request:opened/ }));
