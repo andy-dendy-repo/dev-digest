@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import { homedir } from 'node:os';
-import { join, isAbsolute, resolve } from 'node:path';
+import { join, isAbsolute, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_CONTEXT_ROOTS, splitRoots } from '../modules/project-context/domain.js';
 
 /**
@@ -39,6 +40,8 @@ const EnvSchema = z.object({
   API_ALLOWED_HOSTS: z.string().optional(),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  // Built agent-runner bundle shipped by Export-to-CI (default: <repo>/agent-runner/dist/index.js).
+  AGENT_RUNNER_BUNDLE: z.string().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
@@ -63,6 +66,8 @@ export type AppConfig = {
   webPort: number;
   /** Absolute path where repos are cloned (~/.devdigest/workspace by default). */
   cloneDir: string;
+  /** Absolute path of the built agent-runner bundle (`pnpm build` in `agent-runner/`). */
+  agentRunnerBundlePath: string;
   /** Absolute path to the writable secrets store (BYO keys from the UI). */
   secretsPath: string;
   nodeEnv: 'development' | 'test' | 'production';
@@ -82,11 +87,25 @@ export type AppConfig = {
   projectContextRoots: string[];
 };
 
+/** `<repo>/agent-runner/dist/index.js`, resolved from this file (src/platform → server → repo root). */
+const DEFAULT_RUNNER_BUNDLE = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+  'agent-runner',
+  'dist',
+  'index.js',
+);
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
   const cloneDirRaw =
     parsed.DEVDIGEST_CLONE_DIR ?? join(homedir(), '.devdigest', 'workspace');
   const cloneDir = isAbsolute(cloneDirRaw) ? cloneDirRaw : resolve(process.cwd(), cloneDirRaw);
+  const agentRunnerBundlePath = parsed.AGENT_RUNNER_BUNDLE
+    ? resolve(process.cwd(), parsed.AGENT_RUNNER_BUNDLE)
+    : DEFAULT_RUNNER_BUNDLE;
   const projectContextRoots = splitRoots(parsed.PROJECT_CONTEXT_ROOTS ?? '');
   return {
     databaseUrl: parsed.DATABASE_URL,
@@ -104,6 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowedOrigins: [`http://localhost:${parsed.WEB_PORT}`, `http://127.0.0.1:${parsed.WEB_PORT}`],
     webPort: parsed.WEB_PORT,
     cloneDir,
+    agentRunnerBundlePath,
     secretsPath: join(homedir(), '.devdigest', 'secrets.json'),
     nodeEnv: parsed.NODE_ENV,
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { CloneReader, WalkResult } from '../modules/repo-intel/ports.js';
 import type { ContextFilesPort, ContextReadResult } from '../modules/project-context/ports.js';
+import type { RunnerBundleSource } from '../modules/ci/ports.js';
 import type {
   LLMProvider,
   ModelInfo,
@@ -534,5 +535,14 @@ export class MockContextFiles implements ContextFilesPort {
     const v = this.files[rel];
     if (v === undefined) return { ok: false, reason: 'missing' };
     return typeof v === 'string' ? { ok: true, text: v } : { ok: false, reason: v.reason };
+  }
+}
+
+// ---------- Mock runner bundle ----------
+/** `RunnerBundleSource` returning a fixed string (`null` = the bundle was never built). */
+export class MockRunnerBundleSource implements RunnerBundleSource {
+  constructor(private contents: string | null = 'console.log("mock devdigest runner");\n') {}
+  async read(): Promise<string | null> {
+    return this.contents;
   }
 }
