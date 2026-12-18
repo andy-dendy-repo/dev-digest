@@ -26,8 +26,8 @@ flowchart LR
 The grounding step is the mandatory gate: a finding that doesn't cite a real line
 in the diff is dropped, so the engine can't hallucinate locations. Scanner kinds
 (`secret_leak`, `phantom`, `hook`) are file-level in `groundFindings`, so
-`reviewPullRequest` resets them to `finding` on model output first; only
-`lethal_trifecta`, which agent prompts ask for, stays file-level. The score is
+`reviewPullRequest` resets every model-set kind except `finding` and
+`lethal_trifecta` (which agent prompts ask for) to `finding` first. The score is
 recomputed deterministically from the **surviving** findings, not trusted from the
 model. `review/run.ts` orchestrates the run (single-pass by default).
 

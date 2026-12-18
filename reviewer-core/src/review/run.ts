@@ -1,5 +1,6 @@
 import type {
   Finding,
+  FindingKind,
   LLMProvider,
   PromptAssembly,
   Review,
@@ -46,12 +47,13 @@ const REVIEW_REQUEST_SCHEMA_WITH_SCOPE = ReviewSchema.extend({
 });
 
 /**
- * Kinds that only DevDigest's own scanners may set. `groundFindings` accepts
- * them anywhere in a changed file, so a model that sets one skips the line
- * check. `lethal_trifecta` is not here: agent prompts ask the model for it, and
- * it is file-level by design.
+ * The only kinds a model may set. `groundFindings` accepts the other kinds,
+ * which DevDigest's own scanners report, anywhere in a changed file; a model
+ * that set one would skip the line check. An allow-list, so a scanner kind
+ * added later is safe without touching this. `lethal_trifecta` is here because
+ * agent prompts ask the model for it, and it is file-level by design.
  */
-const SCANNER_KINDS: ReadonlySet<string> = new Set(['secret_leak', 'phantom', 'hook']);
+const MODEL_KINDS: ReadonlySet<FindingKind> = new Set<FindingKind>(['finding', 'lethal_trifecta']);
 
 /** Default map-reduce threshold (matches the server's FILE_MAP_THRESHOLD_LINES). */
 export const DEFAULT_MAP_THRESHOLD_LINES = 400;
@@ -228,7 +230,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   // SHARED citation-grounding gate (the only post-step; not duplicated per strategy).
   // The model's output is never a scanner result: give it the normal line check.
   const modelFindings = merged.findings.map((f) =>
-    f.kind && SCANNER_KINDS.has(f.kind) ? { ...f, kind: 'finding' as const } : f,
+    f.kind && !MODEL_KINDS.has(f.kind) ? { ...f, kind: 'finding' as const } : f,
   );
   const ground = groundFindings(modelFindings, input.diff);
   const grounding = groundingSummary(ground);
