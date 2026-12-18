@@ -1,0 +1,36 @@
+{
+  "name": "CI Runs: the GLOBAL sidebar item opens the page, which shows the empty state",
+  "description": "Open the CI Runs page directly: the heading renders and, with no CI runs ingested in a freshly-seeded DB, the empty state 'No CI runs yet' is shown. Read-only: the flow never clicks Refresh, Export or Install, because the hermetic stack has no GitHub mock and those would call real GitHub. Assumes a freshly-seeded DB (see e2e/README.md). The first step sleeps 25 s because the API's global limit (120 requests/min per IP) is nearly used up by flows 01-14 (see e2e/INSIGHTS.md).",
+  "steps": [
+    {
+      "cmd": [
+        "wait",
+        "25000"
+      ],
+      "label": "let the API's global 120 requests/min window reset: flows 01-14 already use nearly all of it from one IP"
+    },
+    {
+      "cmd": [
+        "open",
+        "{BASE}/ci-runs"
+      ],
+      "label": "open the CI Runs page"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "CI Runs"
+      ],
+      "label": "the page heading renders"
+    },
+    {
+      "cmd": [
+        "wait",
+        "--text",
+        "No CI runs yet"
+      ],
+      "label": "the empty state renders (no runs in the seeded DB)"
+    }
+  ]
+}

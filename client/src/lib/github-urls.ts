@@ -35,3 +35,19 @@ export function githubBlobUrl(
   }
   return url;
 }
+
+/**
+ * The URL itself when it is an `https://github.com/…` link, else null. Server data
+ * (PR and Actions-run URLs) is untrusted, so only this check may feed an `href`.
+ */
+export function safeGithubUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "github.com" && !u.username && !u.password && !u.port
+      ? u.href
+      : null;
+  } catch {
+    return null;
+  }
+}
