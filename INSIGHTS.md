@@ -22,6 +22,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-09 — Don't denylist git flags by prefix.** Blocking args that start with `-O` let `git grep -nOsh` and `--op=sh` (git accepts flag clusters and abbreviated long options) run a program; `guard.mjs` now allowlists grep flags, long ones spelled out exactly. (`.claude/agents/hooks/guard.mjs` `checkGrepArgs`)
 - **2026-12-10 — Running mutation checks while checking the app in a browser.** `tsx watch` restarts the dev API on every mutated `server/src` file, so pages fail to load at random. Do the browser check after the mutation run, or against an API started without watch.
 - **2026-12-10 — A test-first "404 for a foreign workspace" test passes while the route does not exist.** Add a control request that proves the route is mounted. (`server/test/brief.it.test.ts`)
+- **2026-12-18 — Running `scripts/e2e.sh` while a dev web server of the same checkout is up.** Both run `next dev` in `client/` and share `client/.next`, so the dev server afterwards serves a bundle with the e2e `NEXT_PUBLIC_API_BASE` (dead port): pages show "No repo selected" / load errors with no API request in the network log. Stop the dev web first, and `rm -rf client/.next` before restarting it. (`scripts/e2e.sh`)
+- **2026-12-18 — Letting `test-writer` launch the hermetic e2e.** Its Bash guard rejects env-assignment prefixes (`E2E_PG_PORT=… ./scripts/e2e.sh`), so with non-default ports the main session must run the script. (`.claude/agents/hooks/guard.mjs`)
 
 ## Codebase Patterns
 <!-- Non-default conventions and architecture decisions. -->
@@ -82,6 +84,8 @@ Added `.claude/agents/spec-creator.md` (EARS specs, design review, blocking ques
 Full /sdd run on one branch (Q1 b): 3 slices, every architecture review clean on round 1, 2 verify rounds (round 1 test-only gaps). Open: AC-59 manual eval, e2e flow 13 run (agent-browser), `pnpm db:migrate` for 0016.
 ### 2026-12-10 — SPEC-02 PR Brief via the SDD agents, on the SPEC-01 branch
 PR Brief was built on `feat/project-context` (PR #60) in three slices with test-first tasks; the user delegated spec and plan decisions (D1–D24 in the spec). plan-verifier's one spec gap (AC-39 cut order) was settled by rewording the spec to the tested behaviour. The default `risk_brief` model needs an OpenAI key; with only OpenRouter configured, set Settings → Models → Risk Brief.
+### 2026-12-18 — L07 lab session A: Multi-Agent Review via /sdd, autonomous
+SDD run without a human at the gates (orchestrator answered from LAB.md), in worktree `.claude/worktrees/multi-agent-review` with its own DB/ports (devdigest_mar, 3011/3010, e2e 5441/3111/3110) beside a parallel session. 3 slices, arch review clean each time, plan-verifier 1 gap round. Ownership boundary vs Export to CI held; shared touch points: `container.ts`, `seed.ts`, `nav.ts`, migrations.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

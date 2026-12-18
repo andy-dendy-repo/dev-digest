@@ -12,4 +12,9 @@ describe("app-shell helpers", () => {
   it("marks Conventions active on its page", () => {
     expect(activeKeyFor("/repos/r1/conventions")).toBe("conventions");
   });
+
+  it("marks Multi-Agent Review active on its list and results pages (AC-51)", () => {
+    expect(activeKeyFor("/multi-agent-review")).toBe("multi-agent");
+    expect(activeKeyFor("/multi-agent-review/abc")).toBe("multi-agent");
+  });
 });

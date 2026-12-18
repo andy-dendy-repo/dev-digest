@@ -60,6 +60,53 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(screen.queryByText("Outside PR scope")).not.toBeInTheDocument();
   });
 
+  it("expands from the keyboard, toggles aria-expanded and shows extra actions after Dismiss", async () => {
+    const { user } = renderWithIntl(
+      <FindingCard f={FINDING} onAction={() => {}} extraActions={<button type="button">Learn</button>} />,
+    );
+    const header = screen.getByRole("button", { name: /Hardcoded Stripe secret key/ });
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Learn" })).not.toBeInTheDocument();
+
+    header.focus();
+    await user.keyboard("{Enter}");
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/live/)).toBeInTheDocument();
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    const learn = screen.getByRole("button", { name: "Learn" });
+    expect(dismiss.compareDocumentPosition(learn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.keyboard(" ");
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/live/)).not.toBeInTheDocument();
+  });
+
+  it("does not toggle when a key is pressed on a nested control", async () => {
+    const { user } = renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} />);
+    screen.getByRole("button", { name: "Accept" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: /Hardcoded Stripe secret key/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("keeps the file link out of the toggle button, which stays keyboard-operable (F2)", async () => {
+    const { user } = renderWithIntl(
+      <FindingCard f={FINDING} fileHref="https://github.com/acme/api/blob/abc/src/config.ts#L11" onAction={() => {}} />,
+    );
+    const link = screen.getByRole("link");
+    const toggle = screen.getByRole("button", { name: /Hardcoded Stripe secret key/ });
+    expect(toggle.contains(link)).toBe(false);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("collapses to a single line when the title is clicked", async () => {
     const { user } = renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} />);
     expect(screen.getByText(/live/)).toBeInTheDocument();

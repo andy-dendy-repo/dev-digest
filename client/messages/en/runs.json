@@ -10,8 +10,13 @@
   "conflicts": {
     "title": "Where agents disagree",
     "onlyConflicts": "Show only conflicts",
-    "empty": "No conflicts — the agents agree on every flagged location.",
-    "didNotFlag": "did not flag"
+    "empty": "All agents agree.",
+    "didNotFlag": "did not flag",
+    "noFindings": "No findings to compare.",
+    "updating": "Updates as agents finish",
+    "noResult": "no result",
+    "listLabel": "Finding groups",
+    "membersLabel": "Findings in this group"
   },
   "tabs": {
     "noSummary": "No summary."
@@ -130,7 +135,7 @@
     },
     "runAll": "Run all agents",
     "running": "Running…",
-    "meta": "{count} agents · fan-out via p-queue · {duration}s total · {cost}",
+    "meta": "{count} agents · parallel · {duration} total · {cost}",
     "noAgents": {
       "title": "Enable agents to run reviews",
       "body": "Multi-agent review runs the PR through every enabled agent in parallel. You have no agents enabled yet.",
@@ -143,5 +148,79 @@
       "cta": "Run all agents"
     },
     "crumb": "Multi-Agent Review"
+  },
+  "multiAgent": {
+    "unknownAgent": "Unknown agent",
+    "parallel": "parallel",
+    "selectedAgents": "{count, plural, one {# selected agent} other {# selected agents}} · parallel",
+    "configureRun": "Configure run",
+    "newRun": "New run",
+    "recent": {
+      "title": "Recent runs",
+      "label": "Recent multi-agent runs",
+      "agents": "{count, plural, one {# agent} other {# agents}}",
+      "running": "running",
+      "done": "done",
+      "doneFailed": "done · {failed} failed",
+      "noTime": "—"
+    },
+    "configure": {
+      "crumb": "Configure run",
+      "title": "Run a Multi-Agent Review",
+      "subtitle": "Pick a pull request and choose which agents to fan out — they run in parallel and you compare their findings side by side.",
+      "step1": "Pull request",
+      "step2": "Agents to run",
+      "prLabel": "Pull request",
+      "prPlaceholder": "Select a pull request…",
+      "selectAll": "Select all",
+      "pickPrTitle": "Pick a pull request first",
+      "pickPrBody": "The agent list appears once a pull request is picked.",
+      "noPulls": "No pull requests in this repository",
+      "noPullsCta": "Go to Pull Requests",
+      "noAgentsTitle": "No agents yet",
+      "noAgentsBody": "Create an agent to run a multi-agent review.",
+      "noAgentsCta": "Go to Agents",
+      "estimate": "{time} · {cost}",
+      "estimateNone": "—",
+      "run": "Run multi-agent review ({count})",
+      "starting": "Starting…",
+      "combined": "≈ {time} · {cost} · parallel",
+      "loadError": "Could not load the agents or pull requests."
+    },
+    "picker": {
+      "title": "Pick agents to run",
+      "clear": "Clear",
+      "runOne": "Run review",
+      "runMany": "Run multi-agent review ({count})",
+      "estimateNone": "—"
+    },
+    "results": {
+      "notFoundTitle": "Multi-agent run not found",
+      "notFoundBody": "It may have been deleted, or the link is wrong.",
+      "backToList": "Back to Multi-Agent Review",
+      "loadErrorTitle": "Could not load this run",
+      "viewSwitch": "Results view",
+      "columns": "Columns",
+      "tabs": "Tabs",
+      "columnsLabel": "Agent results",
+      "tabsLabel": "Agents",
+      "status": {
+        "running": "Running",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "elapsed": "Running · {time}",
+      "noError": "No error text was recorded.",
+      "noSummary": "No summary.",
+      "learn": "Learn",
+      "learned": "Learned",
+      "evalCase": "Turn into eval case",
+      "evalCaseAdded": "Eval case added",
+      "reason": {
+        "diff_unavailable": "The diff for this finding is not available.",
+        "agent_missing": "The agent that wrote this finding was deleted.",
+        "generic": "Something went wrong. Try again."
+      }
+    }
   }
 }

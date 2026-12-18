@@ -29,6 +29,7 @@ export function FindingCard({
   onAction,
   pending,
   fileHref,
+  extraActions,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -37,6 +38,8 @@ export function FindingCard({
   pending?: boolean;
   /** github.com link to the finding's lines; omitted → the file:line is plain text. */
   fileHref?: string;
+  /** Extra buttons rendered after Dismiss (e.g. Learn / Turn into eval case). */
+  extraActions?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -47,26 +50,33 @@ export function FindingCard({
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
-        <div style={s.badgeWrap}>
-          <SeverityBadge severity={f.severity as Severity} compact />
+      <div style={s.header}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((e) => !e)}
+          style={s.toggle}
+        >
+          <span style={s.badgeWrap}>
+            <SeverityBadge severity={f.severity as Severity} compact />
+          </span>
+          <span style={s.headerMain}>
+            <span style={s.titleRow}>
+              <span style={s.title(muted, dismissed)}>{f.title}</span>
+              <CategoryTag category={f.category as Category} />
+              {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
+              {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
+              {f.scope === "out" && <span style={s.outOfScopeTag}>{t("finding.outOfScope")}</span>}
+            </span>
+          </span>
+          <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+        </button>
+        <div style={s.metaRow}>
+          <MonoLink href={fileHref}>
+            {f.file}:{lineLabel(f)}
+          </MonoLink>
+          <ConfidenceNum value={f.confidence} />
         </div>
-        <div style={s.headerMain}>
-          <div style={s.titleRow}>
-            <span style={s.title(muted, dismissed)}>{f.title}</span>
-            <CategoryTag category={f.category as Category} />
-            {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
-            {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
-            {f.scope === "out" && <span style={s.outOfScopeTag}>{t("finding.outOfScope")}</span>}
-          </div>
-          <div style={s.metaRow}>
-            <MonoLink href={fileHref}>
-              {f.file}:{lineLabel(f)}
-            </MonoLink>
-            <ConfidenceNum value={f.confidence} />
-          </div>
-        </div>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
       </div>
 
       {expanded && (
@@ -104,6 +114,7 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {extraActions}
           </div>
         </div>
       )}

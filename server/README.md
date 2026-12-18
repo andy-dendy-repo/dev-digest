@@ -69,7 +69,7 @@ flowchart TB
     polling["polling<br/>/repos/:id/poll"]
   end
   subgraph Review["Review & runs"]
-    reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    reviews["reviews<br/>/pulls/:id/review (agentId · agentIds · all) · /reviews · /findings/:id/(accept|dismiss|learn|eval-case)<br/>/runs/:id/(events|trace) · /multi-agent-runs(/:id) · /run-estimates"]
     intent["intent<br/>/pulls/:id/intent (GET · POST re-derive)"]
     smartDiff["smart-diff<br/>/pulls/:id/smart-diff (GET, stored rows only)"]
   end

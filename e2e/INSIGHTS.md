@@ -27,6 +27,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
 - **2026-11-21 — Wait for a row's text before `find text … click`.** Add `wait --text <row title>` after `wait --url /pulls`, because the URL changes before the PR list fetch renders (the API first tries a GitHub sync, ~250 ms) and `find` fails immediately: `No element found by text`. (`e2e/specs/04-pr-findings.flow.json`, `05-pr-diff.flow.json`)
+- **2026-12-18 — `find text <title> click` → `No element found` on a row whose whole box is a link.** When the title is one text node inside a link with more text (`#485Cache tenant limits… 3 agents …`), use `find role link click --name "<title>"` (substring match). `wait --text` on the same title still passes. (`e2e/specs/15-multi-agent-review.flow.json`)
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -42,6 +43,8 @@ Added `12-pr-smart-diff` on seeded PR #484 (group order, folded boilerplate, `�
 Added `13-project-context.flow.json` (sidebar → Project Context → agent Context tab); type-checked but not run because `agent-browser` was not installed. Its `find role button click --name Context` may also match the sidebar item; check on first run.
 ### 2026-12-10 — SPEC-02 PR Brief flow 14
 Flow 14 uses the seeded brief of PR #482 (no model call): Overview blocks, grid 1 column at 900 px and 2 at 1000 px, Review focus click → Files changed with the file outlined, focused and the line in view, Back to Overview, the not-in-diff notice, and `Generate brief` on #483.
+### 2026-12-18 — Multi-Agent Review flow 15
+Added `15-multi-agent-review.flow.json` on the seeded PR #485 run (columns order, 3 groups → 2 with Show only conflicts, Tabs, Configure form disabled). Hermetic run on alternate ports: 15/15.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->

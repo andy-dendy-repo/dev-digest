@@ -116,7 +116,8 @@ describe("ReviewRunAccordion", () => {
     const toggle = screen.getByRole("button", { expanded: false });
     expect(toggle).toHaveAccessibleName(/Security Reviewer/);
     await user.click(toggle);
-    expect(screen.getByRole("button", { expanded: true })).toBe(toggle);
+    // Scoped by name: the finding cards inside are `role=button` + aria-expanded too.
+    expect(screen.getByRole("button", { name: /Security Reviewer/, expanded: true })).toBe(toggle);
   });
 
   it("opens and scrolls into view when revealed through its handle", () => {

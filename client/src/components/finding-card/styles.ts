@@ -17,11 +17,20 @@ export const s = {
     transition: "opacity .2s, border-color .12s, box-shadow .12s",
     boxShadow: focused ? "0 0 0 1px " + sevColor : "none",
   }),
-  header: {
+  header: { padding: "14px 16px" } satisfies CSSProperties,
+  /** Native button reset: looks like the old header row, but is keyboard-operable. */
+  toggle: {
     display: "flex",
     alignItems: "flex-start",
     gap: 12,
-    padding: "14px 16px",
+    width: "100%",
+    margin: 0,
+    padding: 0,
+    border: "none",
+    background: "none",
+    font: "inherit",
+    color: "inherit",
+    textAlign: "left",
     cursor: "pointer",
   } satisfies CSSProperties,
   badgeWrap: { paddingTop: 1 } satisfies CSSProperties,
@@ -50,6 +59,8 @@ export const s = {
     alignItems: "center",
     gap: 12,
     marginTop: 5,
+    // Aligns under the title: badge column + gap.
+    paddingLeft: 36,
   } satisfies CSSProperties,
   chevron: (expanded: boolean): CSSProperties => ({
     color: "var(--text-muted)",

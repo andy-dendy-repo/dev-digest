@@ -34,9 +34,12 @@ import { ConventionsRepository } from '../modules/conventions/repository.js';
 import type { ConventionsPort } from '../modules/conventions/ports.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import type {
+  FindingCapturePort,
+  MultiAgentRunsPort,
   PullLookupPort,
   ReviewsPort,
   ReviewsUnitOfWork,
+  RunStartUnitOfWork,
   RunsPort,
 } from '../modules/reviews/ports.js';
 import { DrizzleUnitOfWork } from '../db/unit-of-work.js';
@@ -84,7 +87,13 @@ import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
  * Everything the reviews repository serves: the reviews module's own ports plus
  * the read side the PR list (pulls module) needs.
  */
-export type ReviewStore = ReviewsPort & RunsPort & PullLookupPort & ReviewSummaryPort & RunCostsPort;
+export type ReviewStore = ReviewsPort &
+  RunsPort &
+  PullLookupPort &
+  ReviewSummaryPort &
+  RunCostsPort &
+  MultiAgentRunsPort &
+  FindingCapturePort;
 
 export interface ContainerOverrides {
   secrets?: SecretsProvider;
@@ -133,6 +142,7 @@ export class Container {
   private _conventionsRepo?: ConventionsPort;
   private _reviewRepo?: ReviewStore;
   private _reviewsUow?: ReviewsUnitOfWork;
+  private _runStartUow?: RunStartUnitOfWork;
   private _pullsRepo?: PullsPort;
   private _settingsRepo?: SettingsPort;
   private _reposRepo?: ReposPort;
@@ -236,6 +246,14 @@ export class Container {
     return (this._reviewsUow ??= new DrizzleUnitOfWork(this.db, (tx) => ({
       reviews: new ReviewRepository(tx),
     })));
+  }
+
+  /** Atomic multi-agent parent + child run creation (one transaction per run start). */
+  get runStartUow(): RunStartUnitOfWork {
+    return (this._runStartUow ??= new DrizzleUnitOfWork(this.db, (tx) => {
+      const repo = new ReviewRepository(tx);
+      return { runs: repo, multiAgentRuns: repo };
+    }));
   }
 
   get codeIndex(): CodeIndex {

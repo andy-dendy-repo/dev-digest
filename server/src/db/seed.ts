@@ -13,6 +13,7 @@ import { SEED_CONVENTIONS } from './seed-conventions.js';
 import { seedIntentDemo } from './seed-intent.js';
 import { seedBriefDemo } from './seed-brief.js';
 import { seedSmartDiffDemo } from './seed-smart-diff.js';
+import { seedMultiAgentDemo } from './seed-multi-agent.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -45,6 +46,9 @@ const CONFIG_PATCH = [
  *
  * M3 smart diff (./seed-smart-diff.ts): PR #484 (six files, one per role, three findings) and
  * a ready `pr_intent` row, so the grouped Files changed tab renders without an LLM key.
+ *
+ * Multi-agent (./seed-multi-agent.ts): PR #485 with one finished three-agent run (an agreeing group,
+ * a conflict group and a lone suggestion).
  *
  * M2 conventions (./seed-conventions.ts): three candidates for the demo repo,
  * written only while it has none.
@@ -271,6 +275,9 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, a.name)));
     if (!existing) await db.insert(t.agents).values(a);
   }
+
+  // ---- multi-agent run on PR #485 (./seed-multi-agent.ts): needs the agents above ----
+  await seedMultiAgentDemo(db, { workspaceId, repoId });
 
   await seedSkills(db, workspaceId);
 

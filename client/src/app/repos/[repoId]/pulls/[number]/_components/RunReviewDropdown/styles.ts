@@ -1,6 +1,81 @@
 import type { CSSProperties } from "react";
+import { PANEL_WIDTH } from "./constants";
 
-/** Co-located styles for RunReviewDropdown. This component renders only library
-   primitives (Button/Dropdown) and has no inline styles; the map is kept for
-   convention parity and future use. */
-export const s = {} satisfies Record<string, CSSProperties>;
+/** Co-located styles for RunReviewDropdown and its agent picker panel. */
+export const s = {
+  wrap: { position: "relative", display: "inline-block" } satisfies CSSProperties,
+  panel: {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    right: 0,
+    width: PANEL_WIDTH,
+    background: "var(--bg-elevated)",
+    border: "1px solid var(--border-strong)",
+    borderRadius: 9,
+    boxShadow: "var(--shadow-modal)",
+    zIndex: 40,
+  } satisfies CSSProperties,
+  head: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "12px 14px 8px",
+  } satisfies CSSProperties,
+  title: {
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  clear: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    cursor: "pointer",
+    fontSize: 12,
+    fontWeight: 600,
+    color: "var(--accent-text)",
+  } satisfies CSSProperties,
+  warning: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "4px 14px 8px",
+    fontSize: 12,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  list: { display: "flex", flexDirection: "column", padding: "0 6px 8px" } satisfies CSSProperties,
+  row: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    padding: "6px 8px",
+    borderRadius: 6,
+  } satisfies CSSProperties,
+  rowName: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 8,
+    color: "var(--text-primary)",
+  } satisfies CSSProperties,
+  rowIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
+  estimate: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  empty: { padding: "4px 14px 12px", fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+  footer: { padding: 10, borderTop: "1px solid var(--border)" } satisfies CSSProperties,
+  link: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    width: "100%",
+    padding: "10px 14px",
+    background: "none",
+    border: "none",
+    borderTop: "1px solid var(--border)",
+    cursor: "pointer",
+    fontSize: 13,
+    color: "var(--text-muted)",
+    textAlign: "left",
+  } satisfies CSSProperties,
+} as const;

@@ -857,6 +857,7 @@ function makeService() {
     executor: {
       executeRuns: async (_ws, pull, _repo, jobs) => void executed.push({ pull, jobs }),
     },
+    multiAgentRuns: { createMultiAgentRun: async () => 'ma-1' },
   });
   return { service, runs, reviews, runBus, executed };
 }
@@ -866,9 +867,13 @@ describe('ReviewService (port fakes)', () => {
     const { service, runs, executed } = makeService();
     const targets = await service.resolveTargets(WS, { all: true });
     const res = await service.runReview(WS, PULL.id, targets);
-    expect(res).toEqual({ runs: [{ run_id: 'run-1', agent_id: 'agent-1', agent_name: 'Security' }], reviews: [] });
+    expect(res).toEqual({
+      runs: [{ run_id: 'run-1', agent_id: 'agent-1', agent_name: 'Security' }],
+      reviews: [],
+      multiAgentRunId: null,
+    });
     expect(runs.created).toEqual([
-      { workspaceId: WS, agentId: 'agent-1', prId: PULL.id, provider: 'openai', model: 'gpt-4.1' },
+      { workspaceId: WS, agentId: 'agent-1', prId: PULL.id, provider: 'openai', model: 'gpt-4.1', multiAgentRunId: null },
     ]);
     await Promise.resolve();
     expect(executed[0]!.jobs.map((j) => j.runId)).toEqual(['run-1']);

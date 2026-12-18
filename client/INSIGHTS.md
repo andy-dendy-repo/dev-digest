@@ -39,6 +39,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-09 — A `useQuery` before a "no repo" early return still fires.** Give such hooks an `enabled` flag (`useContextAttachments(kind, id, !!repoId)`) instead of relying on the guard. (`client/src/lib/hooks/project-context.ts`)
 - **2026-12-10 — Find path-keyed DOM nodes by comparing `dataset`, never by building a selector from the path.** Paths can hold `"]`, and jsdom has no `CSS.escape`. (`DiffTab/useDiffTarget.ts`)
 - **2026-12-10 — A message namespace used in the browser must be in `CLIENT_NAMESPACES`.** `brief` was excluded and a test asserted that; adding a namespace means updating the list and `client-messages.test.ts`. (`client/src/i18n/client-messages.ts`)
+- **2026-12-18 — `FindingCard` collapses by unmounting its body, `extraActions` included.** Keep per-finding action outcome (Learned / Eval case added) in the parent above the cards, or it resets on collapse. (`client/src/components/finding-card/FindingCard.tsx`, `client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/AgentTabs/`)
+- **2026-12-18 — Cap live run streams per page at 4.** `useRunEvents` opens one EventSource per run against the API (HTTP/1.1, ~6 connections per origin); with more streams plus polling the page starves its own fetches. The multi-agent results page streams only the first 4 running columns (`LIVE_LOG_LIMIT`). (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/constants.ts`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -55,6 +57,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-05 — next-intl 3.26 `format.dateTime` logs `ENVIRONMENT_FALLBACK` in Vitest.** The test provider sets no time zone; pass `timeZone: "UTC"` in the format options (also makes dates deterministic). (`BlastRadiusCard/_components/PriorPrs/PriorPrs.tsx`)
 - **2026-12-09 — `Checkbox` from `@devdigest/ui` takes no `aria-label`.** Pass an sr-only `<span>` as its `label` so `getByRole("checkbox", { name })` works. (`client/src/components/context-attachments/ContextAttachments.tsx`)
 - **2026-12-09 — RTL: a `disabled` button never receives key events.** `user-event` can't target it and even `fireEvent.keyDown` does not reach `onKeyDown`, so a keyboard test can't kill a guard behind `disabled`. Cover the guard through a path that isn't gated (e.g. drag/drop). (`ContextAttachments.test.tsx` AC-26)
+- **2026-12-18 — TanStack v5 per-call `mutate(vars, { onSuccess })` callbacks fire only for the latest call.** For per-item outcomes (e.g. Learn on finding A, then B before A settles) use `await mutateAsync(id)` in try/catch and record by id, because the per-call callbacks of an earlier call are dropped and A silently loses its state. Mocks that expose only `mutate` hide this. (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/FindingCaptureActions/useFindingCapture.ts`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -64,6 +67,8 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-01 — `providers.test.tsx` "stays silent for a mutation…" fails with an `Internal error` toast.** `Providers` → `RepoProvider` queries the real API at `NEXT_PUBLIC_API_BASE` (default `:3001`); a running dev API that returns 500 leaks into the test. Run `NEXT_PUBLIC_API_BASE=http://localhost:1 pnpm test` or stop the dev API.
 - **2026-12-09 — `vitest run` path or `-t` filters containing `[repoId]` match nothing in a shell.** The brackets are glob/regex syntax; filter by a name fragment instead (`pnpm exec vitest run ProjectContextView`).
 - **2026-12-10 — "Found multiple elements with the role status" in a test rendered with `renderWithProviders`.** `ToastProvider` always mounts a `role="status"` region (`client/src/lib/toast.tsx`), so `queryByRole("status")` is never null. Find the status by its text instead.
+- **2026-12-18 — `getByRole("button", { expanded: true })` matches several elements on pages with finding cards.** `FindingCard`'s header is now `role=button` with `aria-expanded`; scope such queries by `name` (fixed in `ReviewRunAccordion.test.tsx`). (`client/src/components/finding-card/FindingCard.tsx`)
+- **2026-12-18 — `act(() => asyncFn())` deadlocks a test on a deferred promise.** When the hook's handler is async, call it as `act(() => { void asyncFn(); })` and resolve the deferred promises inside a separate `await act(async () => …)`, because returning the promise makes `act` wait for a promise that only the next statement resolves; vitest then hangs with no timeout (looks like a stuck run). (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/FindingCaptureActions/useFindingCapture.test.tsx`)
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
@@ -93,6 +98,8 @@ Files changed tab groups by role (sticky `SmartDiffGroup`, `● N` files-with-fi
 New `/repos/[repoId]/context` page (view-only list + preview, "N tokens total" footer), shared `components/context-{attachments,document-preview,type-pill}` used by the agent and skill Context tabs, and the trace drawer's "Project context — attached specs (untrusted)" section with per-doc tokens and skipped docs. "Missing" rows are a client rule, suppressed when the listing is truncated or the repo is cloning.
 ### 2026-12-10 — SPEC-02 PR Brief (client)
 Overview tab now shows the PR BRIEF banner (reused `VerdictBanner` with slots), Risk areas inside the Intent card, Blast radius beside it and a Review focus card. File refs push `?tab=diff&file=…&line=…`; Files changed opens, outlines, scrolls to and focuses the target, or shows "File not in this PR's diff". All brief strings come from `messages/en/brief.json`.
+### 2026-12-18 — Multi-Agent Review (SPEC-03), client side
+PR-page "Run Review" became a multi-select agent picker; new routes `/multi-agent-review` (recent runs + Configure run) and `/multi-agent-review/[runId]` (Columns | Tabs, Where agents disagree, Learn / eval case). `RunTraceDrawer` and `run-log` promoted to `src/components` / `src/lib` (second consumer). Sidebar gets a GLOBAL section.
 
 ## Open Questions
 <!-- Unresolved or unverified items. -->
