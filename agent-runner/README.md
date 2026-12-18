@@ -19,7 +19,7 @@ executed by the target repo's workflow as `node .devdigest/runner/index.js`.
    and drops two generated files, the runner bundle (`.devdigest/runner/`) and
    `.github/workflows/devdigest-review.yml`. Other workflows and the agent config
    are reviewed. The posted review names what it did not cover (up to 20 files per
-   kind): skipped, deleted, binary and renamed files.
+   kind): skipped, binary and renamed files.
 4. **Runs the same `reviewer-core` engine** a local studio review uses —
    `assemblePrompt` / `wrapUntrusted` / `completeStructured` / mandatory
    `groundFindings` gate — via `reviewPullRequest`, with an injected
@@ -127,7 +127,7 @@ them from error messages before they are logged.
 - `0` — review completed; the deterministic gate did **not** request changes.
 - `1` — gate triggered `REQUEST_CHANGES`, **or** a hard failure anywhere in the
   pipeline (bad configuration, invalid manifest, a `provider` other than
-  `openrouter`, missing skill file, unresolvable CI context, diff-fetch error, or an
+  `openrouter` (CI agents must use an OpenRouter model), missing skill file, unresolvable CI context, diff-fetch error, or an
   LLM/model-call error). On hard failure the runner posts nothing and leaves no
   result file; one that was already there is removed at the start. If only the
   **posting** fails, the result file stays, because the review itself is valid.
@@ -135,9 +135,13 @@ them from error messages before they are logged.
 ## Known limits
 
 - GitHub refuses PR diffs above 20,000 lines, so the run fails with exit 1.
-- Findings without a line in the new version of a file are dropped by grounding: deleted
-  or emptied files, and binary files. Dropped findings are logged, and the review says
-  how many of them were critical, but they don't fail the run.
+- Findings on lines that aren't in the diff are dropped by grounding, and so are findings
+  on binary files. Dropped findings are logged and the review says how many were
+  critical, but they don't fail the run: most are made up, and one made-up CRITICAL
+  would otherwise block any PR.
+- A deleted or emptied file has no new lines, so the runner grades findings on it by
+  their **old** line numbers. Those findings count toward the gate and appear in the
+  review text, but get no inline comment. The studio still drops them.
 - A later clean run doesn't clear an earlier "Changes requested" review.
 - Inline comments can land on the wrong line if someone pushes during a run.
 

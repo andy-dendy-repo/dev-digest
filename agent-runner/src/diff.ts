@@ -30,6 +30,8 @@ interface DiffSection {
   additions: number;
   deletions: number;
   hunks: DiffHunk[];
+  /** Old-side line numbers of each removed line, in order. */
+  removedLines: number[];
 }
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -88,9 +90,12 @@ function splitSections(raw: string): { preamble: string[]; sections: DiffSection
   let oldLeft = 0;
   let newLeft = 0;
   let newLine = 0;
+  let oldLine = 0;
 
   const open = (gitPath: string | null): DiffSection => {
-    const s: DiffSection = { lines: [], oldPath: gitPath, newPath: gitPath, additions: 0, deletions: 0, hunks: [] };
+    const s: DiffSection = {
+      lines: [], oldPath: gitPath, newPath: gitPath, additions: 0, deletions: 0, hunks: [], removedLines: [],
+    };
     sections.push(s);
     return s;
   };
@@ -110,6 +115,7 @@ function splitSections(raw: string): { preamble: string[]; sections: DiffSection
       oldLeft = hh[2] === undefined ? 1 : Number(hh[2]);
       newLeft = hh[4] === undefined ? 1 : Number(hh[4]);
       newLine = Number(hh[3]);
+      oldLine = Number(hh[1]);
       hunk = {
         file: current.newPath ?? current.oldPath ?? '',
         oldStart: Number(hh[1]),
@@ -133,9 +139,11 @@ function splitSections(raw: string): { preamble: string[]; sections: DiffSection
       } else if (line.startsWith('-')) {
         current.deletions++;
         oldLeft--;
+        current.removedLines.push(oldLine++);
       } else {
         oldLeft--;
         newLeft--;
+        oldLine++;
         hunk.newLineNumbers.push(newLine++);
       }
       continue;
@@ -158,25 +166,57 @@ function splitSections(raw: string): { preamble: string[]; sections: DiffSection
   return { preamble, sections };
 }
 
+/** A section whose file has no lines after the PR: deleted, or emptied. */
+const hasNoNewLines = (s: DiffSection) =>
+  s.hunks.length > 0 && (s.newPath === null || s.hunks.every((h) => h.newLines === 0));
+
 /**
- * Build the engine's view of the sections that have text. Sections with the same
- * path are merged: grounding keeps one entry per path, so a second file whose
- * name decodes to the same string would otherwise hide the first one's lines.
+ * Build the engine's view of the sections that have text.
+ *
+ * Sections with the same path are merged: grounding keeps one entry per path,
+ * so a second file whose name decodes to the same string would otherwise hide
+ * the first one's lines.
+ *
+ * A file with no lines after the PR (deleted or emptied) is graded on its OLD
+ * line numbers. Grounding only knows new-side lines, so it would otherwise drop
+ * every finding on such a file, and deleting `auth.ts` could never fail CI. Old
+ * numbers are used only when no section gives the path new lines; a type change
+ * (a deleted symlink plus a new file under the same path) keeps new-side numbers.
  */
-function toUnifiedDiff(raw: string, sections: DiffSection[]): UnifiedDiff {
+function toUnifiedDiff(raw: string, sections: DiffSection[]): { diff: UnifiedDiff; oldSide: string[] } {
   const byPath = new Map<string, UnifiedDiff['files'][number]>();
-  for (const s of sections) {
-    if (!s.newPath || s.hunks.length === 0) continue;
-    const file = byPath.get(s.newPath);
+  const add = (path: string, s: DiffSection, hunks: DiffHunk[]) => {
+    const file = byPath.get(path);
     if (file) {
       file.additions += s.additions;
       file.deletions += s.deletions;
-      file.hunks.push(...s.hunks);
+      file.hunks.push(...hunks);
     } else {
-      byPath.set(s.newPath, { path: s.newPath, additions: s.additions, deletions: s.deletions, hunks: [...s.hunks] });
+      byPath.set(path, { path, additions: s.additions, deletions: s.deletions, hunks: [...hunks] });
     }
+  };
+
+  for (const s of sections) {
+    if (s.newPath && s.hunks.length > 0 && !hasNoNewLines(s)) add(s.newPath, s, s.hunks);
   }
-  return { raw, files: [...byPath.values()] };
+  const oldSide: string[] = [];
+  for (const s of sections) {
+    const path = s.newPath ?? s.oldPath;
+    // Skip when another section already gave this path new-side lines.
+    if (!path || !hasNoNewLines(s) || (byPath.has(path) && !oldSide.includes(path))) continue;
+    // One synthetic hunk carrying the removed lines' old numbers.
+    const hunk: DiffHunk = {
+      file: path,
+      oldStart: s.hunks[0]!.oldStart,
+      oldLines: s.removedLines.length,
+      newStart: s.hunks[0]!.oldStart,
+      newLines: s.removedLines.length,
+      newLineNumbers: s.removedLines,
+    };
+    add(path, s, [hunk]);
+    if (!oldSide.includes(path)) oldSide.push(path);
+  }
+  return { diff: { raw, files: [...byPath.values()] }, oldSide };
 }
 
 /** Ignored only when every path of the section is: a file moved out of an ignored path is reviewed. */
@@ -212,15 +252,18 @@ function decodeHeaders(s: DiffSection): string[] {
  * package bundles.
  */
 export function parseUnifiedDiff(raw: string): UnifiedDiff {
-  return toUnifiedDiff(raw, splitSections(raw).sections);
+  return toUnifiedDiff(raw, splitSections(raw).sections).diff;
 }
 
 /** What the review does not cover, or should point out. All lists hold file paths. */
 export interface Coverage {
   /** Generated files removed before the review. */
   skipped: string[];
-  /** Deleted files. They have no new-side lines, so grounding drops every finding on them. */
-  deleted: string[];
+  /**
+   * Deleted or emptied files. They are graded on their old line numbers, so a
+   * finding on them gets no inline comment: GitHub can't anchor one there.
+   */
+  oldSide: string[];
   /** Files without a text diff: binary, pure rename, mode change. Nothing to ground on. */
   noText: string[];
   /** Changed files of the reviewer's own config. */
@@ -239,12 +282,12 @@ const sectionName = (s: DiffSection) => s.newPath ?? s.oldPath ?? s.lines[0] ?? 
 export function prepareDiff(raw: string): PreparedDiff {
   const { preamble, sections } = splitSections(raw);
   const kept = sections.filter((s) => !isIgnoredSection(s));
-  const isDeleted = (s: DiffSection) => s.newPath === null && s.oldPath !== null;
+  const { diff, oldSide } = toUnifiedDiff([...preamble, ...kept.flatMap(decodeHeaders)].join('\n'), kept);
   return {
-    diff: toUnifiedDiff([...preamble, ...kept.flatMap(decodeHeaders)].join('\n'), kept),
+    diff,
+    oldSide,
     skipped: sections.filter(isIgnoredSection).map(sectionName),
-    deleted: kept.filter(isDeleted).map(sectionName),
-    noText: kept.filter((s) => !isDeleted(s) && s.hunks.length === 0).map(sectionName),
+    noText: kept.filter((s) => s.newPath !== null && s.hunks.length === 0).map(sectionName),
     config: kept.map(sectionName).filter((p) => p.startsWith('.devdigest/')),
   };
 }

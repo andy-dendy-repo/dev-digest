@@ -98,7 +98,8 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     if (manifest.provider !== 'openrouter') {
       // Never send a team's code to a provider its agent wasn't configured for.
       throw new RunnerError(
-        `Agent manifest uses provider '${manifest.provider}', but the CI runner only supports 'openrouter'`,
+        `Agent manifest uses provider '${manifest.provider}', but the CI runner only supports 'openrouter'. ` +
+          'Switch the agent to an OpenRouter model in the studio and export it again.',
       );
     }
     const skills = loadSkillBodies(deps.devdigestDir, manifest.skills);

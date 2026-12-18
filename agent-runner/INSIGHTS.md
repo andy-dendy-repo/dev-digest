@@ -28,6 +28,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-16 — Changing a parsed path means changing `diff.raw` too.** In map-reduce, `sliceDiff` looks for the path in the raw `diff --git` line; if they differ, the model silently gets an empty diff for that file. (`reviewer-core/src/review/reduce.ts`)
 - **2026-12-16 — Grounding keeps one entry per path.** Merge diff sections that end up with the same path, because `buildLineIndex` overwrites the earlier one and drops its findings. It happens with odd file names after decoding. (`reviewer-core/src/grounding.ts`, `agent-runner/src/diff.ts`)
 - **2026-12-16 — The engine does not fence `task`.** Wrap any PR text that goes into it with `wrapUntrusted`, because `assemblePrompt` puts `task` in the prompt as trusted text. (`agent-runner/src/run.ts`)
+- **2026-12-18 — Supersedes "How should findings on deleted files be gated?" (2026-12-16).** Grade a file with no lines after the PR (deleted or emptied) on its old line numbers, and drop its inline comments, because grounding only knows new-side lines and dropped every finding there. A dropped finding still doesn't fail the run: most are made up. Only when no section gives the path new lines, since a type change is a delete plus an add of one path. (`agent-runner/src/diff.ts`)
 
 ## Tool & Library Notes
 

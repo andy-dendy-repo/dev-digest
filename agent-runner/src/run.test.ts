@@ -421,6 +421,7 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     const result = await runCi(baseDeps({ llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW }));
     expect(result.exitCode).toBe(1);
     expect(result.error).toMatch(/provider 'openai'/);
+    expect(result.error).toMatch(/OpenRouter model/);
     expect(stub.capturedMessages).toHaveLength(0);
   });
 
@@ -484,7 +485,49 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     await runCi(baseDeps({ llm: makeStubLlm(ALL_HALLUCINATED_REVIEW).llm, fetchDiff: async () => raw, fetchImpl }));
     const { body } = JSON.parse(calls[0]!.body!) as { body: string };
     expect(body).toMatch(/Not reviewed[^\n]*`\.devdigest\/runner\/index\.js`/);
-    expect(body).toMatch(/Deleted[^\n]*`auth\.ts`/);
+    expect(body).not.toContain('auth.ts'); // a deleted file is reviewed now, not listed
+  });
+
+  describe('a deleted file', () => {
+    const DELETED = [
+      'diff --git a/auth.ts b/auth.ts', 'deleted file mode 100644', '--- a/auth.ts', '+++ /dev/null',
+      '@@ -1,3 +0,0 @@', '-export function guard(user) {', '-  if (!user.admin) throw new Error();', '-}', '',
+    ].join('\n');
+    const onAuth = (line: number): Review => ({
+      verdict: 'approve',
+      summary: '',
+      score: 90,
+      findings: [{ ...GROUNDED_PLUS_HALLUCINATED_REVIEW.findings[0]!, title: 'Admin check removed', file: 'auth.ts', start_line: line, end_line: line }],
+    });
+
+    it('a CRITICAL on its removed lines fails the run, listed in the body without an inline comment', async () => {
+      const { fetchImpl, calls } = makeFetchRecorder();
+      const result = await runCi(baseDeps({ llm: makeStubLlm(onAuth(2)).llm, fetchDiff: async () => DELETED, fetchImpl }));
+      expect(result.blockers).toBe(1);
+      expect(result.exitCode).toBe(1);
+      const posted = JSON.parse(calls[0]!.body!) as { event: string; body: string; comments?: unknown[] };
+      expect(posted.event).toBe('REQUEST_CHANGES');
+      expect(posted.body).toContain('Admin check removed');
+      expect(posted.comments).toBeUndefined();
+    });
+
+    it('a finding on a line the old file never had is still dropped', async () => {
+      const result = await runCi(baseDeps({ llm: makeStubLlm(onAuth(40)).llm, fetchDiff: async () => DELETED }));
+      expect(result.dropped).toHaveLength(1);
+      expect(result.exitCode).toBe(0);
+    });
+
+    it('map-reduce sends its slice to the model', async () => {
+      writeFileSync(
+        path.join(dir, 'agents', 'security-reviewer.yaml'),
+        VALID_MANIFEST_YAML.replace('single-pass', 'map-reduce'),
+      );
+      const stub = makeStubLlm(onAuth(2));
+      await runCi(baseDeps({ llm: stub.llm, fetchDiff: async () => FIXTURE_DIFF_RAW + DELETED }));
+      expect(stub.capturedMessages).toHaveLength(2);
+      const users = stub.capturedMessages.map((m) => m.find((x) => x.role === 'user')!.content);
+      expect(users.some((u) => u.includes('-  if (!user.admin) throw new Error();') && !u.includes('sk_live'))).toBe(true);
+    });
   });
 
   it('shortens a body over the GitHub limit, worst findings first', async () => {

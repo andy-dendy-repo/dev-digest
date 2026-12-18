@@ -40,11 +40,11 @@ export async function main(
       const text = `dropped ${f.severity} ${f.file}:${f.start_line} "${f.title}": ${reason}`;
       console.log(`[agent-runner] ${toLogLine(redact(text, env)).slice(0, 500)}`);
     }
-    const { skipped, deleted, noText } = result.coverage;
+    const { skipped, oldSide, noText } = result.coverage;
     console.log(
       `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
         `gateTriggered=${result.gateTriggered} posted=${result.posted.kind} ` +
-        `dropped=${result.dropped.length} skipped=${skipped.length} deleted=${deleted.length} noText=${noText.length}`,
+        `dropped=${result.dropped.length} skipped=${skipped.length} oldSide=${oldSide.length} noText=${noText.length}`,
     );
     return result.exitCode;
   } catch (err) {

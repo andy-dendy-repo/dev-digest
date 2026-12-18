@@ -35,12 +35,21 @@ https.request = (o, cb) => {
 };
 `;
 
-const DIFF = `diff --git a/a.ts b/a.ts
+const CHANGED = `diff --git a/a.ts b/a.ts
 --- a/a.ts
 +++ b/a.ts
 @@ -1,1 +1,2 @@
  ok
 +bad
+`;
+
+const DELETED = `diff --git a/a.ts b/a.ts
+deleted file mode 100644
+--- a/a.ts
++++ /dev/null
+@@ -1,2 +0,0 @@
+-ok
+-bad
 `;
 
 const finding = (severity: string) => ({
@@ -56,6 +65,7 @@ describe('dist/index.js on its own', () => {
   let entry: string;
   let server: Server;
   let findings: unknown[];
+  let diff: string;
   let reviews: string[];
 
   beforeAll(async () => {
@@ -83,7 +93,7 @@ describe('dist/index.js on its own', () => {
           reviews.push(Buffer.concat(chunks).toString());
           res.end('{}');
         } else {
-          res.end(DIFF);
+          res.end(diff);
         }
       });
     });
@@ -98,6 +108,7 @@ describe('dist/index.js on its own', () => {
   beforeEach(() => {
     findings = [];
     reviews = [];
+    diff = CHANGED;
     for (const f of readdirSync(appDir)) if (f !== 'index.js') rmSync(path.join(appDir, f), { recursive: true });
   });
 
@@ -133,9 +144,11 @@ describe('dist/index.js on its own', () => {
   }
 
   it.each([
-    ['a grounded CRITICAL finding', [finding('CRITICAL')], 1, 'REQUEST_CHANGES'],
-    ['no findings', [], 0, 'COMMENT'],
-  ])('full run with %s', async (_name, modelFindings, exit, event) => {
+    ['a grounded CRITICAL finding', CHANGED, [finding('CRITICAL')], 1, 'REQUEST_CHANGES'],
+    ['no findings', CHANGED, [], 0, 'COMMENT'],
+    ['a CRITICAL finding on a deleted file', DELETED, [finding('CRITICAL')], 1, 'REQUEST_CHANGES'],
+  ])('full run with %s', async (_name, prDiff, modelFindings, exit, event) => {
+    diff = prDiff;
     findings = modelFindings;
     const { code, output } = await review();
     expect(output).toContain(`findings=${modelFindings.length}`);

@@ -190,13 +190,41 @@ describe('prepareDiff', () => {
     expect(skipped).toEqual([]);
   });
 
-  it('names deleted files: grounding has no new-side line for them', () => {
-    const { diff, deleted } = prepareDiff(
+  it('grounds a deleted file on its old line numbers, the only lines it has', () => {
+    const { diff, oldSide } = prepareDiff(
       ['diff --git a/auth.ts b/auth.ts', 'deleted file mode 100644', '--- a/auth.ts', '+++ /dev/null', '@@ -1,2 +0,0 @@', '-a', '-b', ''].join('\n'),
     );
-    expect(deleted).toEqual(['auth.ts']);
-    expect(diff.files).toEqual([]);
-    expect(diff.raw).toContain('-a'); // the model still sees the deletion in single-pass
+    expect(oldSide).toEqual(['auth.ts']);
+    expect(diff.files.map((f) => f.path)).toEqual(['auth.ts']);
+    expect(diff.files[0]!.hunks[0]!.newLineNumbers).toEqual([1, 2]);
+    expect(diff.files[0]!.deletions).toBe(2);
+  });
+
+  it('grounds a file emptied by the PR on its old line numbers', () => {
+    const { diff, oldSide } = prepareDiff(
+      ['diff --git a/a.ts b/a.ts', 'index 1..2 100644', '--- a/a.ts', '+++ b/a.ts', '@@ -3,2 +0,0 @@', '-x', '-y', ''].join('\n'),
+    );
+    expect(oldSide).toEqual(['a.ts']);
+    expect(diff.files[0]!.hunks[0]!.newLineNumbers).toEqual([3, 4]);
+  });
+
+  it('keeps new-side numbering when a path is both deleted and added (type change)', () => {
+    const { diff, oldSide } = prepareDiff(
+      [
+        'diff --git a/link b/link', 'deleted file mode 120000', '--- a/link', '+++ /dev/null', '@@ -1 +0,0 @@', '-target',
+        'diff --git a/link b/link', 'new file mode 100644', '--- /dev/null', '+++ b/link', '@@ -0,0 +1,2 @@', '+one', '+two', '',
+      ].join('\n'),
+    );
+    expect(oldSide).toEqual([]);
+    expect(diff.files[0]!.hunks.flatMap((h) => h.newLineNumbers)).toEqual([1, 2]);
+  });
+
+  it('a file that only loses lines but keeps others stays on new-side numbers', () => {
+    const { diff, oldSide } = prepareDiff(
+      ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,3 +1,1 @@', ' keep', '-x', '-y', ''].join('\n'),
+    );
+    expect(oldSide).toEqual([]);
+    expect(diff.files[0]!.hunks[0]!.newLineNumbers).toEqual([1]);
   });
 
   it('merges files whose names decode to the same path, so neither hides the other', () => {
