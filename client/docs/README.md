@@ -6,6 +6,9 @@ lessons go in `../INSIGHTS.md`; rules for agents go in `../AGENTS.md`.
 Link to the README and code rather than restating them; this folder plus the README
 is the single source of truth.
 
+## Contents
+- [multi-agent-review.md](multi-agent-review.md) — the PR-page agent picker, `/multi-agent-review` (recent runs, Configure run) and the results page (Columns | Tabs, disagreements, live logs)
+
 ## Layout
 - `architecture.md` — how this part is put together (diagrams welcome; mermaid renders on GitHub)
 - `adr/NNNN-<decision>.md` — one file per architectural decision, numbered, never rewritten
