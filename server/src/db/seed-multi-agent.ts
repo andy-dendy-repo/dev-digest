@@ -2,8 +2,9 @@
  * Multi-agent demo data: PR #485 ("Cache tenant limits in Redis") with one finished multi-agent
  * run of three agents (General, Performance, Security). Each child run is `done` with a duration,
  * cost, score, a `kind='review'` review and findings. The findings give one agreeing group
- * (General + Performance, same place, severity and category), one conflict group (Security
- * CRITICAL vs Performance WARNING on the same line) and a lone General SUGGESTION. The runs also
+ * (all three agents flag tenant-cache.ts:24 as WARNING/perf), one conflict group (Security
+ * CRITICAL vs Performance WARNING on the same line; General did not flag it) and a lone General
+ * SUGGESTION (a group is a conflict when severities differ or any agent did not flag it). The runs also
  * feed the agent picker's estimates. Idempotent: everything is created once, in one transaction,
  * behind a PR-number guard.
  */
@@ -111,10 +112,20 @@ const CHILDREN: SeedChild[] = [
     agentName: 'Security Reviewer',
     durationMs: 47_000,
     costUsd: 0.0231,
-    score: 52,
+    score: 48,
     verdict: 'request_changes',
     summary: 'Tenant limits are cached without expiry, so a downgraded tenant keeps its old quota.',
     findings: [
+      {
+        file: CACHE_FILE,
+        line: 24,
+        severity: 'WARNING',
+        category: 'perf',
+        title: 'Cold-start cache stampede on tenant limits',
+        rationale: 'A burst of misses can exhaust database connections and starve the limiter itself.',
+        suggestion: 'Load each tenant key once and let concurrent callers wait for it.',
+        confidence: 0.74,
+      },
       {
         file: LIMITER_FILE,
         line: 58,
