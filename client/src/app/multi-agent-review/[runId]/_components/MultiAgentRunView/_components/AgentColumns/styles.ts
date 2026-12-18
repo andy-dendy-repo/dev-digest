@@ -3,16 +3,16 @@ import { SEV, type Severity } from "@devdigest/ui";
 import { COLUMN_WIDTH } from "../../constants";
 
 export const s = {
-  row: {
-    display: "flex",
+  row: (count: number): CSSProperties => ({
+    display: "grid",
+    gridTemplateColumns: `repeat(${count}, minmax(${COLUMN_WIDTH}px, 1fr))`,
     gap: 14,
     overflowX: "auto",
     alignItems: "stretch",
     paddingBottom: 8,
-  } satisfies CSSProperties,
+  }),
   column: {
-    flex: `0 0 ${COLUMN_WIDTH}px`,
-    width: COLUMN_WIDTH,
+    minWidth: 0,
     display: "flex",
     flexDirection: "column",
     borderRadius: 10,
@@ -68,6 +68,9 @@ export const s = {
     color: "var(--text-muted)",
   } satisfies CSSProperties,
   trace: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
     background: "none",
     border: "none",
     padding: 0,

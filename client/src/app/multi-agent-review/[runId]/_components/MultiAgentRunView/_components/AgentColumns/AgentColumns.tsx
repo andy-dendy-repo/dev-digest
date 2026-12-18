@@ -1,5 +1,5 @@
-/* AgentColumns — the Columns view: one fixed-width card per child run, scrolling
-   horizontally. Done columns list compact finding cards; running, failed and
+/* AgentColumns — the Columns view: one card per child run, sharing the row width equally
+   (min width per card, horizontal scroll beyond that). Done columns list compact finding cards; running, failed and
    cancelled columns show ColumnStatus instead. */
 "use client";
 
@@ -30,7 +30,7 @@ export function AgentColumns({
   const fmt = useFormat();
 
   return (
-    <div style={s.row} role="list" aria-label={t("multiAgent.results.columnsLabel")}>
+    <div style={s.row(columns.length)} role="list" aria-label={t("multiAgent.results.columnsLabel")}>
       {columns.map((c) => {
         const name = c.agent_name ?? t("multiAgent.unknownAgent");
         return (
@@ -68,7 +68,8 @@ export function AgentColumns({
             </div>
             <div style={s.foot}>
               <button type="button" style={s.trace} onClick={() => onOpenTrace(c.run_id)}>
-                <Icon.Activity size={12} /> {t("viewTrace")}
+                <Icon.Activity size={12} />
+                {t("viewTrace")}
               </button>
               <span>{t("column.findingsCount", { count: c.status === "done" ? c.findings.length : 0 })}</span>
             </div>
