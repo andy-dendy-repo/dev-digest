@@ -94,6 +94,20 @@ export interface ReviewsUnitOfWork {
   run<T>(work: (repos: { reviews: ReviewWritePort }) => Promise<T>): Promise<T>;
 }
 
+/**
+ * Atomic run start: the multi-agent parent row and every child `agent_runs`
+ * row commit together or not at all, so a failed child insert never leaves an
+ * orphan parent.
+ */
+export interface RunStartUnitOfWork {
+  run<T>(
+    work: (repos: {
+      runs: Pick<RunsPort, 'createAgentRun'>;
+      multiAgentRuns: Pick<MultiAgentRunsPort, 'createMultiAgentRun'>;
+    }) => Promise<T>,
+  ): Promise<T>;
+}
+
 /** The PR side a review needs: workspace-scoped PR lookup, its repo, its stored patches. */
 export interface PullLookupPort {
   getPull(workspaceId: string, prId: string): Promise<ReviewPull | undefined>;
@@ -250,4 +264,6 @@ export interface ReviewServiceDeps {
   runBus: RunBus;
   executor: RunExecutor;
   multiAgentRuns: Pick<MultiAgentRunsPort, 'createMultiAgentRun'>;
+  /** When set, the parent + child run rows are created in one transaction; otherwise via the plain ports. */
+  startUow?: RunStartUnitOfWork;
 }

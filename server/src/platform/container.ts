@@ -39,6 +39,7 @@ import type {
   PullLookupPort,
   ReviewsPort,
   ReviewsUnitOfWork,
+  RunStartUnitOfWork,
   RunsPort,
 } from '../modules/reviews/ports.js';
 import { DrizzleUnitOfWork } from '../db/unit-of-work.js';
@@ -141,6 +142,7 @@ export class Container {
   private _conventionsRepo?: ConventionsPort;
   private _reviewRepo?: ReviewStore;
   private _reviewsUow?: ReviewsUnitOfWork;
+  private _runStartUow?: RunStartUnitOfWork;
   private _pullsRepo?: PullsPort;
   private _settingsRepo?: SettingsPort;
   private _reposRepo?: ReposPort;
@@ -244,6 +246,14 @@ export class Container {
     return (this._reviewsUow ??= new DrizzleUnitOfWork(this.db, (tx) => ({
       reviews: new ReviewRepository(tx),
     })));
+  }
+
+  /** Atomic multi-agent parent + child run creation (one transaction per run start). */
+  get runStartUow(): RunStartUnitOfWork {
+    return (this._runStartUow ??= new DrizzleUnitOfWork(this.db, (tx) => {
+      const repo = new ReviewRepository(tx);
+      return { runs: repo, multiAgentRuns: repo };
+    }));
   }
 
   get codeIndex(): CodeIndex {

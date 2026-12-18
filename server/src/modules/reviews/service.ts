@@ -10,7 +10,7 @@ import type {
   RunTrace,
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
-import type { Logger, ReviewServiceDeps, RunJob } from './ports.js';
+import type { Logger, MultiAgentRunsPort, ReviewServiceDeps, RunJob, RunsPort } from './ports.js';
 import { actOnFinding as actOnFindingImpl } from './findings.js';
 
 /**
@@ -123,27 +123,36 @@ export class ReviewService {
     const repo = await this.deps.pulls.getRepo(pull.repoId);
     if (!repo) throw new NotFoundError('Repo not found');
 
-    // Two or more agents form one multi-agent run; a single agent stays a plain run.
-    const multiAgentRunId =
-      targets.length >= 2 ? await this.deps.multiAgentRuns.createMultiAgentRun(workspaceId, prId) : null;
-
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
-    // stream. The actual (slow) review runs in the background below.
-    const runs: ReviewRunTarget[] = [];
-    const jobs: RunJob[] = [];
-    for (const agent of targets) {
-      const runId = await this.deps.runs.createAgentRun({
-        workspaceId,
-        agentId: agent.id,
-        prId,
-        provider: agent.provider,
-        model: agent.model,
-        multiAgentRunId,
-      });
-      runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
-      jobs.push({ agent, runId });
-    }
+    // stream. Two or more agents form one multi-agent run (a single agent stays
+    // a plain run); the parent and all children commit together. The actual
+    // (slow) review runs in the background below, only after the commit.
+    const create = async (repos: {
+      runs: Pick<RunsPort, 'createAgentRun'>;
+      multiAgentRuns: Pick<MultiAgentRunsPort, 'createMultiAgentRun'>;
+    }) => {
+      const multiAgentRunId =
+        targets.length >= 2 ? await repos.multiAgentRuns.createMultiAgentRun(workspaceId, prId) : null;
+      const runs: ReviewRunTarget[] = [];
+      const jobs: RunJob[] = [];
+      for (const agent of targets) {
+        const runId = await repos.runs.createAgentRun({
+          workspaceId,
+          agentId: agent.id,
+          prId,
+          provider: agent.provider,
+          model: agent.model,
+          multiAgentRunId,
+        });
+        runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
+        jobs.push({ agent, runId });
+      }
+      return { runs, jobs, multiAgentRunId };
+    };
+    const { runs, jobs, multiAgentRunId } = this.deps.startUow
+      ? await this.deps.startUow.run(create)
+      : await create({ runs: this.deps.runs, multiAgentRuns: this.deps.multiAgentRuns });
 
     // Fire-and-forget: the HTTP response returns now with the runIds; reviews
     // are persisted as each agent finishes and the client refetches on SSE done.

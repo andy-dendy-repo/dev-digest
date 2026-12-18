@@ -52,6 +52,7 @@ export function createReviewService(container: Container): ReviewService {
     runBus: container.runBus,
     executor,
     multiAgentRuns: container.reviewRepo,
+    startUow: container.runStartUow,
   });
 }
 
