@@ -29,6 +29,7 @@ export function FindingCard({
   onAction,
   pending,
   fileHref,
+  extraActions,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -37,6 +38,8 @@ export function FindingCard({
   pending?: boolean;
   /** github.com link to the finding's lines; omitted → the file:line is plain text. */
   fileHref?: string;
+  /** Extra buttons rendered after Dismiss (e.g. Learn / Turn into eval case). */
+  extraActions?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
@@ -47,7 +50,21 @@ export function FindingCard({
 
   return (
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((e) => !e)}
+        onKeyDown={(e) => {
+          // Only the header itself toggles; keys on nested controls must not.
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setExpanded((x) => !x);
+          }
+        }}
+        style={s.header}
+      >
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
@@ -104,6 +121,7 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {extraActions}
           </div>
         </div>
       )}

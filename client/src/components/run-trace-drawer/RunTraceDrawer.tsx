@@ -11,7 +11,7 @@ import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
 import { useRunEvents } from "@/lib/hooks/reviews";
 import { DRAWER_WIDTH, LOG_HEIGHT, TABS } from "./constants";
-import { eventsToLog, traceLog } from "../run-log";
+import { eventsToLog, traceLog } from "@/lib/run-log";
 import { s } from "./styles";
 import { TraceBody } from "./_components/TraceBody";
 import { useCopyToClipboard } from "./useCopyToClipboard";

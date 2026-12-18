@@ -6,6 +6,7 @@ import React from "react";
 import { queryOptions, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, API_BASE } from "@/lib/api";
 import { notify } from "@/lib/toast";
+import { multiAgentKeys } from "@/lib/hooks/multi-agent";
 import type {
   FindingActionKind,
   ReviewRecord,
@@ -115,13 +116,15 @@ export type RunReviewInput = RunRequest & { prId: string };
 export function useRunReview() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ prId, agentId, all }: RunReviewInput) =>
+    mutationFn: ({ prId, agentId, agentIds, all }: RunReviewInput) =>
       api.post<ReviewRunResponse>(`/pulls/${prId}/review`, {
         ...(agentId ? { agentId } : {}),
+        ...(agentIds && agentIds.length > 0 ? { agentIds } : {}),
         ...(all ? { all } : {}),
       }),
     onSuccess: (_d, { prId }) => {
       qc.invalidateQueries({ queryKey: reviewKeys.byPr(prId) });
+      qc.invalidateQueries({ queryKey: multiAgentKeys.list() });
     },
   });
 }
