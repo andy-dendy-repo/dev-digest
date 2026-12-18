@@ -57,6 +57,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-05 — next-intl 3.26 `format.dateTime` logs `ENVIRONMENT_FALLBACK` in Vitest.** The test provider sets no time zone; pass `timeZone: "UTC"` in the format options (also makes dates deterministic). (`BlastRadiusCard/_components/PriorPrs/PriorPrs.tsx`)
 - **2026-12-09 — `Checkbox` from `@devdigest/ui` takes no `aria-label`.** Pass an sr-only `<span>` as its `label` so `getByRole("checkbox", { name })` works. (`client/src/components/context-attachments/ContextAttachments.tsx`)
 - **2026-12-09 — RTL: a `disabled` button never receives key events.** `user-event` can't target it and even `fireEvent.keyDown` does not reach `onKeyDown`, so a keyboard test can't kill a guard behind `disabled`. Cover the guard through a path that isn't gated (e.g. drag/drop). (`ContextAttachments.test.tsx` AC-26)
+- **2026-12-18 — TanStack v5 per-call `mutate(vars, { onSuccess })` callbacks fire only for the latest call.** For per-item outcomes (e.g. Learn on finding A, then B before A settles) use `await mutateAsync(id)` in try/catch and record by id, because the per-call callbacks of an earlier call are dropped and A silently loses its state. Mocks that expose only `mutate` hide this. (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/FindingCaptureActions/useFindingCapture.ts`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -67,6 +68,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-09 — `vitest run` path or `-t` filters containing `[repoId]` match nothing in a shell.** The brackets are glob/regex syntax; filter by a name fragment instead (`pnpm exec vitest run ProjectContextView`).
 - **2026-12-10 — "Found multiple elements with the role status" in a test rendered with `renderWithProviders`.** `ToastProvider` always mounts a `role="status"` region (`client/src/lib/toast.tsx`), so `queryByRole("status")` is never null. Find the status by its text instead.
 - **2026-12-18 — `getByRole("button", { expanded: true })` matches several elements on pages with finding cards.** `FindingCard`'s header is now `role=button` with `aria-expanded`; scope such queries by `name` (fixed in `ReviewRunAccordion.test.tsx`). (`client/src/components/finding-card/FindingCard.tsx`)
+- **2026-12-18 — `act(() => asyncFn())` deadlocks a test on a deferred promise.** When the hook's handler is async, call it as `act(() => { void asyncFn(); })` and resolve the deferred promises inside a separate `await act(async () => …)`, because returning the promise makes `act` wait for a promise that only the next statement resolves; vitest then hangs with no timeout (looks like a stuck run). (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/FindingCaptureActions/useFindingCapture.test.tsx`)
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
