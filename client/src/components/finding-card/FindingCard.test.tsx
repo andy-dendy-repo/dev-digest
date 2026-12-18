@@ -91,6 +91,22 @@ describe("FindingCard (smoke, both themes)", () => {
     );
   });
 
+  it("keeps the file link out of the toggle button, which stays keyboard-operable (F2)", async () => {
+    const { user } = renderWithIntl(
+      <FindingCard f={FINDING} fileHref="https://github.com/acme/api/blob/abc/src/config.ts#L11" onAction={() => {}} />,
+    );
+    const link = screen.getByRole("link");
+    const toggle = screen.getByRole("button", { name: /Hardcoded Stripe secret key/ });
+    expect(toggle.contains(link)).toBe(false);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("collapses to a single line when the title is clicked", async () => {
     const { user } = renderWithIntl(<FindingCard f={FINDING} defaultExpanded onAction={() => {}} />);
     expect(screen.getByText(/live/)).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { AgentEstimate, MultiAgentRun, MultiAgentRunSummary, Review } from '@devdigest/shared';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -170,13 +170,46 @@ d('multi-agent runs routes (Testcontainers pg)', () => {
     expect(await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id))).toHaveLength(2);
 
     // AC-9: an empty or oversized list is rejected (this app's validation envelope is 422)
-    for (const agentIds of [[], Array.from({ length: 21 }, (_, i) => `a-${i}`)]) {
+    for (const agentIds of [[], Array.from({ length: 21 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`)]) {
       const invalid = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds } });
       expect(invalid.statusCode).toBe(422);
       expect(invalid.json().error.code).toBe('validation_error');
     }
     expect(await db.select().from(t.multiAgentRuns)).toHaveLength(parentsBefore);
     expect(await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id))).toHaveLength(2);
+  });
+
+  it('a non-uuid id in agentIds is rejected with 422 and creates no rows (F3)', async () => {
+    const db = pg.handle.db;
+    const { pr } = await insertRepoAndPr(db, wsId);
+    const a = await insertAgent(db, wsId, 'UuidCheck');
+    const parentsBefore = (await db.select().from(t.multiAgentRuns)).length;
+
+    const res = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds: [a.id, 'nope'] } });
+
+    expect(res.statusCode).toBe(422);
+    expect(await db.select().from(t.multiAgentRuns)).toHaveLength(parentsBefore);
+    expect(await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id))).toHaveLength(0);
+  });
+
+  it('a failure creating a child run leaves no parent behind (F4)', async () => {
+    const db = pg.handle.db;
+    const { pr } = await insertRepoAndPr(db, wsId);
+    const a = await insertAgent(db, wsId, 'AtomicA');
+    const b = await insertAgent(db, wsId, 'AtomicB');
+    const parentsBefore = (await db.select().from(t.multiAgentRuns)).length;
+    // Make the insert of the SECOND child fail inside Postgres, whatever the code path.
+    await db.execute(sql.raw(`create or replace function t_fail_child() returns trigger as $$ begin if new.agent_id = '${b.id}' then raise exception 'forced child insert failure'; end if; return new; end; $$ language plpgsql`));
+    await db.execute(sql.raw('create trigger t_fail_child_trg before insert on agent_runs for each row execute function t_fail_child()'));
+    try {
+      const res = await app.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds: [a.id, b.id] } });
+      expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    } finally {
+      await db.execute(sql.raw('drop trigger if exists t_fail_child_trg on agent_runs'));
+      await db.execute(sql.raw('drop function if exists t_fail_child()'));
+    }
+    expect(await db.select().from(t.multiAgentRuns)).toHaveLength(parentsBefore);
+    expect(await db.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id))).toHaveLength(0);
   });
 
   it('derives status and totals from the children: running while any runs; max duration of finished, sum of known costs; only `failed` counts as failed (AC-17, AC-18)', async () => {

@@ -15,7 +15,8 @@ import {
  * contracts of multi-agent review.
  */
 
-const ids = (n: number) => Array.from({ length: n }, (_, i) => `agent-${i}`);
+const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+const ids = (n: number) => Array.from({ length: n }, (_, i) => uuid(i));
 
 describe('RunRequest.agentIds', () => {
   it('rejects an empty list, an empty id and 21 ids; accepts 1 and 20', () => {
@@ -26,7 +27,15 @@ describe('RunRequest.agentIds', () => {
     expect(RunRequest.safeParse({ agentIds: ids(1) }).success).toBe(true);
     // still optional, and the old fields keep working
     expect(RunRequest.safeParse({ all: true }).success).toBe(true);
-    expect(RunRequest.safeParse({ agentId: 'a' }).success).toBe(true);
+    expect(RunRequest.safeParse({ agentId: uuid(1) }).success).toBe(true);
+  });
+
+  it('agentIds and agentId are uuid-only (F3/F5)', () => {
+    expect(RunRequest.safeParse({ agentIds: ['not-a-uuid'] }).success).toBe(false);
+    expect(RunRequest.safeParse({ agentIds: [uuid(1), 'nope'] }).success).toBe(false);
+    expect(RunRequest.safeParse({ agentIds: [uuid(1), uuid(2)] }).success).toBe(true);
+    expect(RunRequest.safeParse({ agentId: 'x' }).success).toBe(false);
+    expect(RunRequest.safeParse({ agentId: uuid(1) }).success).toBe(true);
   });
 });
 
