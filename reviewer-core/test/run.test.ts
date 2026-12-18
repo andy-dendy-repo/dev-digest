@@ -72,6 +72,38 @@ describe('reviewPullRequest (engine)', () => {
     expect(events.some((m) => m.includes('Citation grounding'))).toBe(true);
   });
 
+  describe('a model cannot skip the line check by labelling its own finding', () => {
+    const labelled = (kind: string, line: number) => ({
+      ...fixture,
+      findings: [{ ...fixture.findings[0]!, kind, start_line: line, end_line: line }],
+    });
+    const run = async (kind: string, line: number) =>
+      reviewPullRequest({
+        systemPrompt: 's',
+        model: 'm',
+        diff: await new MockGitClient().diff(),
+        llm: new MockLLMProvider('openai', { structured: labelled(kind, line) }),
+      });
+
+    it.each(['secret_leak', 'phantom', 'hook'])('a %s label on a line outside the diff is dropped', async (kind) => {
+      const outcome = await run(kind, 999);
+      expect(outcome.review.findings).toHaveLength(0);
+      expect(outcome.dropped).toHaveLength(1);
+    });
+
+    it.each(['secret_leak', 'phantom', 'hook'])('a %s label on a diff line is kept as a plain finding', async (kind) => {
+      const outcome = await run(kind, 11);
+      expect(outcome.review.findings).toHaveLength(1);
+      expect(outcome.review.findings[0]!.kind).toBe('finding');
+    });
+
+    it('lethal_trifecta keeps its documented file-level rule', async () => {
+      const outcome = await run('lethal_trifecta', 999);
+      expect(outcome.review.findings).toHaveLength(1);
+      expect(outcome.review.findings[0]!.kind).toBe('lethal_trifecta');
+    });
+  });
+
   it('score is deterministic from findings: a clean approve scores 100', async () => {
     // Model "approves" but reports a nonsense low score (the cheap-model bug).
     // The engine must ignore that and score the zero findings as a perfect 100.
