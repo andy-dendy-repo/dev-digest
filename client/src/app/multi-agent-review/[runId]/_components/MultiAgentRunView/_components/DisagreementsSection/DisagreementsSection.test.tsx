@@ -78,6 +78,20 @@ describe("DisagreementsSection", () => {
     expect(within(members[1]!).getByText("src/db.ts:7")).toBeInTheDocument();
   });
 
+  it("the 'Show only conflicts' switch works from the keyboard (AC-101)", async () => {
+    const { user } = renderWithProviders(<DisagreementsSection groups={[conflict, agreeing]} columns={columns} />);
+    const toggle = screen.getByRole("switch", { name: "Show only conflicts" });
+
+    toggle.focus();
+    expect(toggle).toHaveFocus();
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByTestId("finding-group")).toHaveLength(1);
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getAllByTestId("finding-group")).toHaveLength(2);
+  });
+
   it("shows 'no result' for an agent that failed", () => {
     const failed = group({
       id: "g3",

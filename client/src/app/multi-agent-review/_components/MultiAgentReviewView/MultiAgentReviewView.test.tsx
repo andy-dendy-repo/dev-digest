@@ -146,6 +146,40 @@ describe("MultiAgentReviewView", () => {
     expect(h.push).toHaveBeenCalledWith("/multi-agent-review/m77");
   });
 
+  it("checked agent cards get their palette border, unchecked keep the default (AC-62)", async () => {
+    h.search = "configure=1&pr=p1";
+    const { user } = renderWithProviders(<MultiAgentReviewView />);
+    const card = (name: string) => screen.getByRole("checkbox", { name }).parentElement!.parentElement!.parentElement!;
+
+    expect(card("Performance").style.borderColor).toBe("var(--border)");
+    await user.click(screen.getByRole("checkbox", { name: "Performance" }));
+    // palette is picked by list position: General=crit, Performance=warn, Security=accent
+    expect(card("Performance").style.borderColor).toBe("var(--warn)");
+    expect(card("General").style.borderColor).toBe("var(--border)");
+    await user.click(screen.getByRole("checkbox", { name: "Security" }));
+    expect(card("Security").style.borderColor).toBe("var(--accent)");
+    await user.click(screen.getByRole("checkbox", { name: "Performance" }));
+    expect(card("Performance").style.borderColor).toBe("var(--border)");
+  });
+
+  it("an agent card checkbox toggles from the keyboard with Space and Enter (AC-101)", async () => {
+    h.search = "configure=1&pr=p1";
+    const { user } = renderWithProviders(<MultiAgentReviewView />);
+    const box = screen.getByRole("checkbox", { name: "General" });
+
+    await user.tab();
+    box.focus();
+    expect(box).toHaveFocus();
+    expect(box).toHaveAttribute("aria-checked", "false");
+    await user.keyboard(" ");
+    expect(box).toHaveAttribute("aria-checked", "true");
+    await user.keyboard("{Enter}");
+    expect(box).toHaveAttribute("aria-checked", "false");
+    await user.keyboard("{Enter}");
+    expect(box).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "Run multi-agent review (1)" })).toBeDisabled();
+  });
+
   it("pre-fills the PR and agents from the URL when the PR is in the active repo (AC-68)", () => {
     h.search = "configure=1&pr=p2&agents=a2,a3,missing";
     renderWithProviders(<MultiAgentReviewView />);
