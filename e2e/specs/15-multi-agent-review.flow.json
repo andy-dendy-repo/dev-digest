@@ -1,0 +1,48 @@
+{
+  "name": "Multi-Agent Review: recent runs, results columns/tabs, conflicts filter, configure form",
+  "description": "Opens the sidebar 'Multi-Agent Review' item, finds the seeded PR #485 run (server/src/db/seed-multi-agent.ts: General, Performance and Security reviewers; one group all three agree on at src/limits/tenant-cache.ts:24, one conflict at src/middleware/ratelimit.ts:58, one lone SUGGESTION at src/limits/keys.ts:9) in Recent runs and opens its results page. Checks the title and '3 agents' header, the three agent columns in order, 'Where agents disagree' with 3 group cards, 'Show only conflicts' hiding the agreeing group (2 conflict cards left, ratelimit.ts:58 first), and the Tabs view (view=tabs in the URL). Then 'New run' opens the Configure form where, with no pull request picked, the agent list shows 'Pick a pull request first' and the run button is disabled. Never starts a run (no model call). A 25 s wait first keeps the API under its 120/min rate limit after flows 01-14. Assumes a freshly-seeded DB (see e2e/README.md).",
+  "steps": [
+    { "cmd": ["wait", "25000"], "label": "let the API rate-limit window recover after flows 01-14" },
+    { "cmd": ["open", "{BASE}/"], "label": "load the app root" },
+    { "cmd": ["wait", "--url", "/pulls"], "label": "land on the PR list" },
+    { "cmd": ["find", "text", "Multi-Agent Review", "click"], "label": "click the sidebar Multi-Agent Review item" },
+    { "cmd": ["wait", "--url", "/multi-agent-review"], "label": "navigate to the Multi-Agent Review page" },
+    { "cmd": ["wait", "--text", "Cache tenant limits in Redis"], "label": "the recent runs list renders with the seeded PR #485 run" },
+    { "cmd": ["find", "role", "link", "click", "--name", "Cache tenant limits in Redis"], "label": "open the PR #485 run" },
+    { "cmd": ["wait", "--url", "/multi-agent-review/"], "label": "navigate to the run results route" },
+    { "cmd": ["wait", "--text", "3 selected agents"], "label": "header shows the selected agent count" },
+    { "cmd": ["wait", "--text", "3 agents · parallel"], "label": "header shows the parallel totals" },
+    {
+      "cmd": ["eval", "[...document.querySelectorAll('[aria-label=\"Agent results\"] > section')].map((e) => e.getAttribute('aria-label')).join(',')"],
+      "assert": { "stdoutIncludes": "General Reviewer,Performance Reviewer,Security Reviewer" },
+      "label": "Columns view shows the three agent columns in order"
+    },
+    { "cmd": ["wait", "--text", "Show only conflicts"], "label": "the disagreements section renders (its heading is CSS-uppercased, so wait on the toggle label)" },
+    {
+      "cmd": ["eval", "'groups:' + document.querySelectorAll('[data-testid=finding-group]').length"],
+      "assert": { "stdoutIncludes": "groups:3" },
+      "label": "all three finding groups are listed"
+    },
+    { "cmd": ["wait", "--text", "did not flag"], "label": "the conflict card shows the agent that did not flag" },
+    { "cmd": ["find", "role", "switch", "click", "--name", "Show only conflicts"], "label": "turn on Show only conflicts" },
+    {
+      "cmd": ["eval", "'groups:' + document.querySelectorAll('[data-testid=finding-group]').length + '|' + document.querySelector('[data-testid=finding-group]')?.textContent.includes('ratelimit.ts:58')"],
+      "assert": { "stdoutIncludes": "groups:2|true" },
+      "label": "the agreeing tenant-cache group is hidden; ratelimit.ts:58 conflict is first"
+    },
+    { "cmd": ["find", "role", "button", "click", "--name", "Tabs"], "label": "switch to the Tabs view" },
+    { "cmd": ["wait", "--url", "view=tabs"], "label": "tabs view is in the URL" },
+    { "cmd": ["wait", "--text", "Show only conflicts"], "label": "the disagreements section stays under the tabs" },
+    { "cmd": ["open", "{BASE}/multi-agent-review"], "label": "back to the recent runs list" },
+    { "cmd": ["wait", "--text", "Cache tenant limits in Redis"], "label": "the recent runs list renders again" },
+    { "cmd": ["find", "role", "button", "click", "--name", "New run"], "label": "click New run (no PR pre-filled, unlike the header's Configure run link)" },
+    { "cmd": ["wait", "--url", "configure=1"], "label": "configure mode is in the URL" },
+    { "cmd": ["wait", "--text", "Run a Multi-Agent Review"], "label": "the Configure form renders" },
+    { "cmd": ["wait", "--text", "Pick a pull request first"], "label": "with no PR picked the agent list is replaced by a hint" },
+    {
+      "cmd": ["eval", "String([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Run multi-agent review')).disabled)"],
+      "assert": { "stdoutIncludes": "true" },
+      "label": "the run button is disabled (and nothing is started)"
+    }
+  ]
+}
