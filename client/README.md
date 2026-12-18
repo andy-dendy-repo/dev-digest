@@ -32,6 +32,8 @@ flowchart TD
   CONV["/repos/:repoId/conventions<br/>extract · accept/reject · skill modal"] -->|"creates a skill"| SKILLS
   CTX["/repos/:repoId/context<br/>documents · preview · used by"]
   SETTINGS["/settings/:section<br/>API keys · models"]
+  MAR["/multi-agent-review<br/>recent runs · Configure run"] --> MARRUN["/multi-agent-review/:runId<br/>Columns | Tabs · disagreements"]
+  PR -->|"Run Review picker, ≥2 agents"| MARRUN
 
   PULLS -->|"GET /repos/:id/pulls · /repos/:id/index-state"| API
   PR -->|"GET /pulls/:id · /reviews · /pulls/:id/comments<br/>POST /pulls/:id/review · /findings/:id/(accept|dismiss)"| API
@@ -40,6 +42,8 @@ flowchart TD
   CONV -->|"/repos/:id/conventions(/extract · /skill-draft · /skill) · PATCH /conventions/:id"| API
   CTX -->|"GET /repos/:id/context(/document) · GET|PUT /agents/:id/context · /skills/:id/context"| API
   SETTINGS -->|"/settings · /providers"| API
+  MAR -->|"GET /multi-agent-runs · /run-estimates · POST /pulls/:id/review {agentIds}"| API
+  MARRUN -->|"GET /multi-agent-runs/:id · /runs/:id/events · POST /findings/:id/(learn|eval-case)"| API
 ```
 
 Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
