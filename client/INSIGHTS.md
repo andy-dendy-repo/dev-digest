@@ -41,6 +41,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-10 — A message namespace used in the browser must be in `CLIENT_NAMESPACES`.** `brief` was excluded and a test asserted that; adding a namespace means updating the list and `client-messages.test.ts`. (`client/src/i18n/client-messages.ts`)
 - **2026-12-18 — `FindingCard` collapses by unmounting its body, `extraActions` included.** Keep per-finding action outcome (Learned / Eval case added) in the parent above the cards, or it resets on collapse. (`client/src/components/finding-card/FindingCard.tsx`, `client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/AgentTabs/`)
 - **2026-12-18 — Cap live run streams per page at 4.** `useRunEvents` opens one EventSource per run against the API (HTTP/1.1, ~6 connections per origin); with more streams plus polling the page starves its own fetches. The multi-agent results page streams only the first 4 running columns (`LIVE_LOG_LIMIT`). (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/constants.ts`)
+- **2026-12-18 — The vendor `FormField` label has no `htmlFor`**, so a wrapped input has no accessible name. Add `aria-label` to the input, as `TargetStep` does, or tests must fall back to `getByRole('combobox')`. (`client/src/vendor/ui`, `ExportWizard/_components/TargetStep`)
 
 ## Tool & Library Notes
 <!-- Dependency quirks, with library + version. -->
@@ -58,6 +59,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-09 — `Checkbox` from `@devdigest/ui` takes no `aria-label`.** Pass an sr-only `<span>` as its `label` so `getByRole("checkbox", { name })` works. (`client/src/components/context-attachments/ContextAttachments.tsx`)
 - **2026-12-09 — RTL: a `disabled` button never receives key events.** `user-event` can't target it and even `fireEvent.keyDown` does not reach `onKeyDown`, so a keyboard test can't kill a guard behind `disabled`. Cover the guard through a path that isn't gated (e.g. drag/drop). (`ContextAttachments.test.tsx` AC-26)
 - **2026-12-18 — TanStack v5 per-call `mutate(vars, { onSuccess })` callbacks fire only for the latest call.** For per-item outcomes (e.g. Learn on finding A, then B before A settles) use `await mutateAsync(id)` in try/catch and record by id, because the per-call callbacks of an earlier call are dropped and A silently loses its state. Mocks that expose only `mutate` hide this. (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/FindingCaptureActions/useFindingCapture.ts`)
+- **2026-12-18 — `pnpm dev` is pinned to `next dev -p 3000` and ignores `WEB_PORT` in `client/.env`.** In a second worktree, run `pnpm exec next dev -p <port>`, or it collides with the main dev stack. (`client/package.json`)
 
 ## Recurring Errors & Fixes
 <!-- Exact error message → fix. -->
@@ -69,6 +71,7 @@ Record with `/engineering-insights` (capture · wrap-up · review). Rules belong
 - **2026-12-10 — "Found multiple elements with the role status" in a test rendered with `renderWithProviders`.** `ToastProvider` always mounts a `role="status"` region (`client/src/lib/toast.tsx`), so `queryByRole("status")` is never null. Find the status by its text instead.
 - **2026-12-18 — `getByRole("button", { expanded: true })` matches several elements on pages with finding cards.** `FindingCard`'s header is now `role=button` with `aria-expanded`; scope such queries by `name` (fixed in `ReviewRunAccordion.test.tsx`). (`client/src/components/finding-card/FindingCard.tsx`)
 - **2026-12-18 — `act(() => asyncFn())` deadlocks a test on a deferred promise.** When the hook's handler is async, call it as `act(() => { void asyncFn(); })` and resolve the deferred promises inside a separate `await act(async () => …)`, because returning the promise makes `act` wait for a promise that only the next statement resolves; vitest then hangs with no timeout (looks like a stuck run). (`client/src/app/multi-agent-review/[runId]/_components/MultiAgentRunView/_components/FindingCaptureActions/useFindingCapture.test.tsx`)
+- **2026-12-18 — next-intl `INSUFFICIENT_PATH`: the UI shows the raw key (`ci.wizard.install`)** when `t()` gets a key that is an object in the catalog. Give the label its own leaf key, such as `wizard.installButton`. A `getByRole('button', { name: 'Install' })` test catches it; a regex name match like `/install$/i` does not. (`client/messages/en/ci.json`)
 
 ## Session Notes
 <!-- ### YYYY-MM-DD — <task>, then 2–4 lines. -->
