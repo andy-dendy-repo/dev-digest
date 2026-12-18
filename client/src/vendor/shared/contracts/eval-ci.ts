@@ -174,7 +174,7 @@ export type CiFile = z.infer<typeof CiFile>;
 /**
  * AgentManifest — the agent contract shared by the studio and the CI runner.
  *
- * The studio (`CiService.agentYaml`) WRITES this shape to
+ * The studio (`buildManifest` in `server/src/modules/ci/generate.ts`) WRITES this shape to
  * `.devdigest/agents/<slug>.yaml`; the agent-runner READS it. Keeping one Zod
  * schema for both ends guarantees the formats never drift. `skills` are slugs
  * resolved to `.devdigest/skills/<slug>.md`.
