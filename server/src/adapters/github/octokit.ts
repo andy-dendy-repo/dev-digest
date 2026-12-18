@@ -16,6 +16,11 @@ import type {
   GistContent,
   MergedPullSummary,
   ListMergedPullsOptions,
+  RepositoryInfo,
+  ActionsSecretStatus,
+  WorkflowRunSummary,
+  ListWorkflowRunsOptions,
+  RunArtifactSummary,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { translateGitHubError } from './errors.js';
@@ -302,7 +307,9 @@ export class OctokitGitHubClient implements GitHubClient {
             const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
             parentSha = ref.data.object.sha;
             branchExists = true;
-          } catch {
+          } catch (err) {
+            // Only a missing branch falls back to base; 403 etc. must surface.
+            if ((err as { status?: unknown })?.status !== 404) throw err;
             const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
             parentSha = baseRef.data.object.sha;
           }
@@ -369,6 +376,108 @@ export class OctokitGitHubClient implements GitHubClient {
         TIMEOUT,
       ),
     );
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepositoryInfo> {
+    const res = await this.call(() =>
+      withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
+    );
+    return {
+      id: res.data.id,
+      fullName: res.data.full_name,
+      defaultBranch: res.data.default_branch,
+    };
+  }
+
+  async actionsSecretStatus(repo: RepoRef, name: string): Promise<ActionsSecretStatus> {
+    try {
+      await this.call(() =>
+        withTimeout(
+          this.octokit.request('GET /repos/{owner}/{repo}/actions/secrets/{secret_name}', {
+            owner: repo.owner,
+            repo: repo.name,
+            secret_name: name,
+          }),
+          TIMEOUT,
+        ),
+      );
+      return 'set';
+    } catch (err) {
+      const status = (err as { details?: { status?: unknown } })?.details?.status;
+      return status === 404 ? 'not_set' : 'unknown';
+    }
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: ListWorkflowRunsOptions,
+  ): Promise<WorkflowRunSummary[]> {
+    const res = await this.call(() =>
+      withTimeout(
+        this.octokit.rest.actions.listWorkflowRuns({
+          owner: repo.owner,
+          repo: repo.name,
+          workflow_id: workflowFile,
+          event: opts.event,
+          status: opts.status,
+          per_page: opts.perPage,
+        }),
+        TIMEOUT,
+      ),
+    );
+    return res.data.workflow_runs.map((run) => ({
+      id: run.id,
+      headSha: run.head_sha,
+      conclusion: run.conclusion,
+      htmlUrl: run.html_url,
+      prNumbers: (run.pull_requests ?? []).map((pr) => pr.number),
+      repositoryFullName: run.repository.full_name,
+      startedAt: run.run_started_at ?? null,
+    }));
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactSummary[]> {
+    const res = await this.call(() =>
+      withTimeout(
+        this.octokit.rest.actions.listWorkflowRunArtifacts({
+          owner: repo.owner,
+          repo: repo.name,
+          run_id: runId,
+          per_page: 100,
+        }),
+        TIMEOUT,
+      ),
+    );
+    return res.data.artifacts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      sizeInBytes: a.size_in_bytes,
+      expired: a.expired,
+    }));
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array> {
+    const res = await this.call(() =>
+      withTimeout(
+        this.octokit.rest.actions.downloadArtifact({
+          owner: repo.owner,
+          repo: repo.name,
+          artifact_id: artifactId,
+          archive_format: 'zip',
+        }),
+        TIMEOUT,
+      ),
+    );
+    const declared = Number((res.headers as Record<string, unknown>)['content-length']);
+    const data: unknown = res.data;
+    if (!(data instanceof ArrayBuffer)) {
+      throw new ExternalServiceError(`artifact ${artifactId} could not be downloaded`);
+    }
+    if ((Number.isFinite(declared) && declared > maxBytes) || data.byteLength > maxBytes) {
+      throw new ExternalServiceError(`artifact ${artifactId} is larger than ${maxBytes} bytes`);
+    }
+    return new Uint8Array(data);
   }
 
   async getIssue(repo: RepoRef, n: number): Promise<IssueMeta> {

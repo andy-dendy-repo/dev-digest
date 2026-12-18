@@ -11,6 +11,11 @@ export interface BuildResultArtifactInput {
   durationMs: number;
   agent: string;
   prNumber: number;
+  /** Identity of the producing workflow run; each is omitted when unknown. */
+  repository?: string;
+  repositoryId?: number;
+  runId?: number;
+  headSha?: string;
 }
 
 function severityCounts(findings: Finding[]): { critical: number; warning: number; suggestion: number } {
@@ -41,6 +46,10 @@ export function buildResultArtifact(input: BuildResultArtifactInput): CiResultAr
     agent: input.agent,
     version: RUNNER_VERSION,
     pr_number: input.prNumber,
+    ...(input.repository ? { repository: input.repository } : {}),
+    ...(input.repositoryId !== undefined ? { repository_id: input.repositoryId } : {}),
+    ...(input.runId !== undefined ? { run_id: input.runId } : {}),
+    ...(input.headSha ? { head_sha: input.headSha } : {}),
   };
   const result = CiResultArtifact.safeParse(candidate);
   if (!result.success) {

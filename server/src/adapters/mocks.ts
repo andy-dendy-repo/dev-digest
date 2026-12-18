@@ -22,6 +22,11 @@ import type {
   LinkedRef,
   GistContent,
   MergedPullSummary,
+  RepositoryInfo,
+  ActionsSecretStatus,
+  WorkflowRunSummary,
+  ListWorkflowRunsOptions,
+  RunArtifactSummary,
   ListMergedPullsOptions,
   DocFetcher,
   DocFetchResult,
@@ -145,6 +150,16 @@ export interface MockGitHubOptions {
   gists?: Record<string, GistContent>;
   /** Merged PRs returned by listMergedPullsTouching (filtered like the real adapter). */
   mergedPulls?: MergedPullSummary[];
+  /** Returned by getRepository (default: id 1, `<owner>/<name>`, branch `main`). */
+  repository?: Partial<RepositoryInfo>;
+  /** Per-secret status for actionsSecretStatus (default `not_set`). */
+  secretStatus?: Record<string, ActionsSecretStatus>;
+  /** Returned by listWorkflowRuns. */
+  workflowRuns?: WorkflowRunSummary[];
+  /** Returned by listRunArtifacts, by run id. */
+  artifacts?: Record<number, RunArtifactSummary[]>;
+  /** Bytes returned by downloadArtifact, by artifact id (missing → ExternalServiceError). */
+  artifactZips?: Record<number, Uint8Array>;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -152,6 +167,9 @@ export class MockGitHubClient implements GitHubClient {
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  public secretChecks: { repo: RepoRef; name: string }[] = [];
+  public workflowRunCalls: { repo: RepoRef; workflowFile: string; opts: ListWorkflowRunsOptions }[] = [];
+  public downloads: { artifactId: number; maxBytes: number }[] = [];
   public historyCalls: { paths: string[]; opts: ListMergedPullsOptions | undefined }[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
@@ -249,6 +267,41 @@ export class MockGitHubClient implements GitHubClient {
   async findOpenPr(_repo: RepoRef, branch: string): Promise<{ url: string } | null> {
     const pr = this.openedPrs.find((p) => p.head === branch);
     return pr ? { url: 'https://github.com/mock/mock/pull/1' } : null;
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepositoryInfo> {
+    return {
+      id: 1,
+      fullName: `${repo.owner}/${repo.name}`,
+      defaultBranch: 'main',
+      ...this.opts.repository,
+    };
+  }
+
+  async actionsSecretStatus(repo: RepoRef, name: string): Promise<ActionsSecretStatus> {
+    this.secretChecks.push({ repo, name });
+    return this.opts.secretStatus?.[name] ?? 'not_set';
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: ListWorkflowRunsOptions,
+  ): Promise<WorkflowRunSummary[]> {
+    this.workflowRunCalls.push({ repo, workflowFile, opts });
+    return this.opts.workflowRuns ?? [];
+  }
+
+  async listRunArtifacts(_repo: RepoRef, runId: number): Promise<RunArtifactSummary[]> {
+    return this.opts.artifacts?.[runId] ?? [];
+  }
+
+  async downloadArtifact(_repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array> {
+    this.downloads.push({ artifactId, maxBytes });
+    const zip = this.opts.artifactZips?.[artifactId];
+    if (!zip) throw new ExternalServiceError(`artifact ${artifactId} not found`);
+    if (zip.length > maxBytes) throw new ExternalServiceError(`artifact ${artifactId} is too large`);
+    return zip;
   }
 
   async getIssue(_repo: RepoRef, n: number): Promise<IssueMeta> {

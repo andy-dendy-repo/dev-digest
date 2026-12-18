@@ -101,6 +101,40 @@ export interface RepoRef {
   name: string;
 }
 
+/** Repository facts the CI export needs (numeric id is stable across renames). */
+export interface RepositoryInfo {
+  id: number;
+  fullName: string;
+  defaultBranch: string;
+}
+
+/** `unknown` = GitHub did not answer definitively (e.g. the token lacks the scope). */
+export type ActionsSecretStatus = 'set' | 'not_set' | 'unknown';
+
+export interface WorkflowRunSummary {
+  id: number;
+  headSha: string;
+  conclusion: string | null;
+  htmlUrl: string;
+  /** Numbers of the pull requests GitHub associates with the run (may be empty). */
+  prNumbers: number[];
+  repositoryFullName: string;
+  startedAt: string | null;
+}
+
+export interface ListWorkflowRunsOptions {
+  event: 'pull_request';
+  status: 'completed';
+  perPage: number;
+}
+
+export interface RunArtifactSummary {
+  id: number;
+  name: string;
+  sizeInBytes: number;
+  expired: boolean;
+}
+
 export interface GitHubReviewPayload {
   body: string;
   event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT';
@@ -195,6 +229,19 @@ export interface GitHubClient {
   commitFiles(repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }>;
   /** The open PR whose head is `branch`, if any (so re-publish reuses it). */
   findOpenPr(repo: RepoRef, branch: string): Promise<{ url: string } | null>;
+  /** Numeric id and default branch of `repo`. Rejects (403/404 in `details.status`) if unreadable. */
+  getRepository(repo: RepoRef): Promise<RepositoryInfo>;
+  /** Whether the Actions secret `name` exists: 200 → set, 404 → not_set, anything else → unknown. */
+  actionsSecretStatus(repo: RepoRef, name: string): Promise<ActionsSecretStatus>;
+  /** Completed runs of `workflowFile`, newest first. A missing workflow rejects with status 404. */
+  listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: ListWorkflowRunsOptions,
+  ): Promise<WorkflowRunSummary[]>;
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactSummary[]>;
+  /** Artifact zip bytes. Rejects when the body exceeds `maxBytes`. */
+  downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Uint8Array>;
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** Issues/PRs GitHub reports as closed by PR `n` (GraphQL `closingIssuesReferences`). */
   getClosingIssues(repo: RepoRef, n: number): Promise<LinkedRef[]>;
