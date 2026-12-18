@@ -1,8 +1,23 @@
 import type { DbOrTx } from '../../db/client.js';
 import type { ActiveRun, Finding, FindingRecord, ReviewRecord, RunSummary, RunTrace } from '@devdigest/shared';
 import type { FindingRow } from '../../db/rows.js';
-import type { NewAgentRun, PrFilePatch, ReviewPull, ReviewRepoRef } from './domain.js';
 import type {
+  AgentEstimateRow,
+  ChildRun,
+  ChildRunStats,
+  FindingSource,
+  MultiAgentParent,
+  NewAgentRun,
+  NewEvalCase,
+  NewLearning,
+  PrFilePatch,
+  ReviewPull,
+  ReviewRepoRef,
+  StoredCapture,
+} from './domain.js';
+import type {
+  FindingCapturePort,
+  MultiAgentRunsPort,
   NewReview,
   Persisted,
   PullLookupPort,
@@ -14,6 +29,8 @@ import type {
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as multiAgentRepo from './repository/multi-agent.repo.js';
+import * as captureRepo from './repository/capture.repo.js';
 import {
   toFindingRecord,
   toPrFilePatch,
@@ -33,7 +50,15 @@ import {
  * to domain types (`./repository/mappers.ts`) here, so the ports never leak
  * a Drizzle row.
  */
-export class ReviewRepository implements ReviewWritePort, ReviewsPort, RunsPort, PullLookupPort {
+export class ReviewRepository
+  implements
+    ReviewWritePort,
+    ReviewsPort,
+    RunsPort,
+    PullLookupPort,
+    MultiAgentRunsPort,
+    FindingCapturePort
+{
   /** `db` is the shared client or a unit-of-work transaction (see db/unit-of-work.ts). */
   constructor(private db: DbOrTx) {}
 
@@ -170,5 +195,51 @@ export class ReviewRepository implements ReviewWritePort, ReviewsPort, RunsPort,
 
   getRunTrace(runId: string): Promise<RunTrace | undefined> {
     return runRepo.getRunTrace(this.db, runId);
+  }
+
+  // ---- multi-agent runs ----------------------------------------------------
+
+  createMultiAgentRun(workspaceId: string, prId: string): Promise<string> {
+    return multiAgentRepo.createMultiAgentRun(this.db, workspaceId, prId);
+  }
+
+  recentMultiAgentRuns(
+    workspaceId: string,
+    limit: number,
+  ): Promise<{ parent: MultiAgentParent; children: ChildRunStats[] }[]> {
+    return multiAgentRepo.recentMultiAgentRuns(this.db, workspaceId, limit);
+  }
+
+  getMultiAgentRun(
+    workspaceId: string,
+    id: string,
+  ): Promise<{ parent: MultiAgentParent; children: ChildRun[] } | undefined> {
+    return multiAgentRepo.getMultiAgentRun(this.db, workspaceId, id);
+  }
+
+  runEstimates(workspaceId: string): Promise<AgentEstimateRow[]> {
+    return multiAgentRepo.runEstimates(this.db, workspaceId);
+  }
+
+  // ---- learn / eval case from a finding -----------------------------------
+
+  findingSource(findingId: string): Promise<FindingSource | undefined> {
+    return captureRepo.findingSource(this.db, findingId);
+  }
+
+  findLearning(workspaceId: string, findingId: string): Promise<StoredCapture | undefined> {
+    return captureRepo.findLearning(this.db, workspaceId, findingId);
+  }
+
+  insertLearning(values: NewLearning): Promise<StoredCapture> {
+    return captureRepo.insertLearning(this.db, values);
+  }
+
+  findEvalCase(workspaceId: string, findingId: string): Promise<StoredCapture | undefined> {
+    return captureRepo.findEvalCase(this.db, workspaceId, findingId);
+  }
+
+  insertEvalCase(values: NewEvalCase): Promise<StoredCapture> {
+    return captureRepo.insertEvalCase(this.db, values);
   }
 }

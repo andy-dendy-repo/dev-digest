@@ -267,6 +267,8 @@ export type IndexStatus = z.infer<typeof IndexStatus>;
 export const RunRequest = z.object({
   agentId: z.string().optional(),
   all: z.boolean().optional(),
+  /** Several agents at once (2+ create a multi-agent run). */
+  agentIds: z.array(z.string().min(1)).min(1).max(20).optional(),
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 

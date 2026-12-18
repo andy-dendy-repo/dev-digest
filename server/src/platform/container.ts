@@ -34,6 +34,8 @@ import { ConventionsRepository } from '../modules/conventions/repository.js';
 import type { ConventionsPort } from '../modules/conventions/ports.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import type {
+  FindingCapturePort,
+  MultiAgentRunsPort,
   PullLookupPort,
   ReviewsPort,
   ReviewsUnitOfWork,
@@ -84,7 +86,13 @@ import { TiktokenTokenizer } from '../adapters/tokenizer/index.js';
  * Everything the reviews repository serves: the reviews module's own ports plus
  * the read side the PR list (pulls module) needs.
  */
-export type ReviewStore = ReviewsPort & RunsPort & PullLookupPort & ReviewSummaryPort & RunCostsPort;
+export type ReviewStore = ReviewsPort &
+  RunsPort &
+  PullLookupPort &
+  ReviewSummaryPort &
+  RunCostsPort &
+  MultiAgentRunsPort &
+  FindingCapturePort;
 
 export interface ContainerOverrides {
   secrets?: SecretsProvider;

@@ -34,19 +34,30 @@ export class ReviewService {
   // ===========================================================================
 
   /**
-   * Resolve which agents to run. `all` → all enabled agents; else a single agent.
+   * Resolve which agents to run. Precedence: `all` (every enabled agent) >
+   * `agentIds` (deduplicated; any unknown id is a 404 before anything is
+   * created) > `agentId`.
    */
   async resolveTargets(
     workspaceId: string,
-    opts: { agentId?: string; all?: boolean },
+    opts: { agentId?: string; agentIds?: string[]; all?: boolean },
   ): Promise<Agent[]> {
     if (opts.all) return this.deps.agents.listEnabled(workspaceId);
+    if (opts.agentIds) {
+      const agents: Agent[] = [];
+      for (const id of new Set(opts.agentIds)) {
+        const agent = await this.deps.agents.getById(workspaceId, id);
+        if (!agent) throw new NotFoundError('Agent not found');
+        agents.push(agent);
+      }
+      return agents;
+    }
     if (opts.agentId) {
       const agent = await this.deps.agents.getById(workspaceId, opts.agentId);
       if (!agent) throw new NotFoundError('Agent not found');
       return [agent];
     }
-    throw new AppError('invalid_run_request', 'Provide agentId or all:true', 400);
+    throw new AppError('invalid_run_request', 'Provide agentId, agentIds or all:true', 400);
   }
 
   /** Delete a whole review run (one agent's pass) + its findings (cascade). */
@@ -106,11 +117,15 @@ export class ReviewService {
     prId: string,
     targets: Agent[],
     logger?: Logger,
-  ): Promise<{ runs: ReviewRunTarget[]; reviews: ReviewRecord[] }> {
+  ): Promise<{ runs: ReviewRunTarget[]; reviews: ReviewRecord[]; multiAgentRunId: string | null }> {
     const pull = await this.deps.pulls.getPull(workspaceId, prId);
     if (!pull) throw new NotFoundError('Pull request not found');
     const repo = await this.deps.pulls.getRepo(pull.repoId);
     if (!repo) throw new NotFoundError('Repo not found');
+
+    // Two or more agents form one multi-agent run; a single agent stays a plain run.
+    const multiAgentRunId =
+      targets.length >= 2 ? await this.deps.multiAgentRuns.createMultiAgentRun(workspaceId, prId) : null;
 
     // Create the agent_run rows up front so a runId is available IMMEDIATELY —
     // the client persists these in global state and subscribes to the SSE
@@ -124,6 +139,7 @@ export class ReviewService {
         prId,
         provider: agent.provider,
         model: agent.model,
+        multiAgentRunId,
       });
       runs.push({ run_id: runId, agent_id: agent.id, agent_name: agent.name });
       jobs.push({ agent, runId });
@@ -135,7 +151,7 @@ export class ReviewService {
       logger?.error({ prId, err: (err as Error).message }, 'review: background execution crashed');
     });
 
-    return { runs, reviews: [] };
+    return { runs, reviews: [], multiAgentRunId };
   }
 
   private publish(runId: string, kind: RunEventKind, msg: string, data?: unknown) {

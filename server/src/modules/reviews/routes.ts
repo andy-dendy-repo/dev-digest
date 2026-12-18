@@ -3,7 +3,12 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   ActiveRun,
+  AgentEstimate,
+  EvalCaseFromFindingResponse,
   FindingRecord,
+  LearnFindingResponse,
+  MultiAgentRun,
+  MultiAgentRunSummary,
   ReviewRecord,
   ReviewRunResponse,
   RunRequest,
@@ -17,6 +22,8 @@ import type { Container } from '../../platform/container.js';
 import { ReviewService } from './service.js';
 import { ReviewRunExecutor } from './run-executor.js';
 import { DiffLoader } from './diff-loader.js';
+import { getMultiAgentRun, listMultiAgentRuns, runEstimates } from './multi-agent.js';
+import { evalCaseFromFinding, learnFromFinding } from './finding-capture.js';
 
 /**
  * Wire a ReviewService from the container's ports (also used by `app.ts` for
@@ -44,6 +51,7 @@ export function createReviewService(container: Container): ReviewService {
     agents: container.agentsRepo,
     runBus: container.runBus,
     executor,
+    multiAgentRuns: container.reviewRepo,
   });
 }
 
@@ -55,6 +63,9 @@ export function createReviewService(container: Container): ReviewService {
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
+ *   GET    /multi-agent-runs · /multi-agent-runs/:id   → recent runs · one run (columns + groups)
+ *   GET    /run-estimates                              → per-agent typical duration and cost
+ *   POST   /findings/:id/(learn|eval-case)             → store a learning / an eval case
  *
  * Every `/runs/:id/*` route 404s unless the run belongs to the caller's
  * workspace. 2xx bodies are serialized through the shared contracts
@@ -82,15 +93,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       const body = req.body ?? {};
       const targets = await service.resolveTargets(workspaceId, {
         ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
+        ...(body.agentIds !== undefined ? { agentIds: body.agentIds } : {}),
         ...(body.all !== undefined ? { all: body.all } : {}),
       });
-      const { runs, reviews } = await service.runReview(
+      const { runs, reviews, multiAgentRunId } = await service.runReview(
         workspaceId,
         req.params.id,
         targets,
         req.log,
       );
-      return { pr_id: req.params.id, runs, reviews };
+      return { pr_id: req.params.id, runs, reviews, multi_agent_run_id: multiAgentRunId };
     });
 
     // ---- SSE: live run events (replay buffer first, then live; ends on done) -
@@ -236,4 +248,60 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       },
     );
   }
+
+  // ---- Multi-agent runs ---------------------------------------------------
+  app.get(
+    '/multi-agent-runs',
+    { schema: { response: { 200: z.array(MultiAgentRunSummary) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return listMultiAgentRuns(container.reviewRepo, workspaceId);
+    },
+  );
+
+  app.get(
+    '/multi-agent-runs/:id',
+    { schema: { params: IdParams, response: { 200: MultiAgentRun } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return getMultiAgentRun(container.reviewRepo, workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/run-estimates',
+    { schema: { response: { 200: z.array(AgentEstimate) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return runEstimates(container.reviewRepo, workspaceId);
+    },
+  );
+
+  // ---- Learn / eval case from a finding ------------------------------------
+  app.post(
+    '/findings/:id/learn',
+    { schema: { params: IdParams, response: { 200: LearnFindingResponse } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return learnFromFinding(container.reviewRepo, workspaceId, req.params.id);
+    },
+  );
+
+  app.post(
+    '/findings/:id/eval-case',
+    { schema: { params: IdParams, response: { 200: EvalCaseFromFindingResponse } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return evalCaseFromFinding(
+        {
+          capture: container.reviewRepo,
+          agents: container.agentsRepo,
+          pulls: container.reviewRepo,
+          diffs: new DiffLoader({ git: () => container.git, pulls: container.reviewRepo }),
+        },
+        workspaceId,
+        req.params.id,
+      );
+    },
+  );
 }

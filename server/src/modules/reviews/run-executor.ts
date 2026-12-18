@@ -33,8 +33,8 @@ export type RunOutcome = {
 
 /**
  * Owns the background execution of queued agent runs (extracted from
- * ReviewService; behaviour unchanged). Loads the diff + intent once, then
- * map-reduces each agent, streaming events over the runBus and persisting each
+ * ReviewService). Loads the diff + intent once, then runs every agent of the
+ * request in parallel, streaming events over the runBus and persisting each
  * review. Per-agent failures are isolated.
  */
 export class ReviewRunExecutor implements RunExecutor {
@@ -42,7 +42,7 @@ export class ReviewRunExecutor implements RunExecutor {
 
   /**
    * Background execution of the queued agent runs (NOT awaited by the route).
-   * Loads the diff + intent once, then map-reduces each agent, streaming events
+   * Loads the diff + intent once, then runs the agents in parallel, streaming events
    * over the runBus and persisting each review. Per-agent failures are isolated.
    */
   async executeRuns(
@@ -108,44 +108,60 @@ export class ReviewRunExecutor implements RunExecutor {
 
     const resolvedIntent = await this.resolveIntent(workspaceId, pull, runLog, logger);
 
-    for (const { agent, runId } of jobs) {
-      const agentStart = Date.now();
-      logger?.info(
-        { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
-        `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+    // All agents of the request start at once; one agent's failure never rejects
+    // the others (runJob swallows and logs it).
+    await Promise.allSettled(
+      jobs.map((job) => this.runJob(workspaceId, pull, repo, diff, job, runLog, resolvedIntent, logger)),
+    );
+  }
+
+  /** One agent's job: runs it and logs the outcome (failures are persisted by `runOneAgent`). */
+  private async runJob(
+    workspaceId: string,
+    pull: ReviewPull,
+    repo: ReviewRepoRef,
+    diff: UnifiedDiff,
+    { agent, runId }: RunJob,
+    runLog: RunLogger,
+    resolvedIntent: ResolvedIntent,
+    logger?: Logger,
+  ): Promise<void> {
+    const agentStart = Date.now();
+    logger?.info(
+      { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
+      `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
+    );
+    try {
+      const outcome = await this.runOneAgent(
+        workspaceId,
+        pull,
+        repo,
+        diff,
+        agent,
+        runId,
+        runLog,
+        resolvedIntent,
+        logger,
       );
-      try {
-        const outcome = await this.runOneAgent(
-          workspaceId,
-          pull,
-          repo,
-          diff,
-          agent,
+      logger?.info(
+        {
           runId,
-          runLog,
-          resolvedIntent,
-          logger,
-        );
-        logger?.info(
-          {
-            runId,
-            agent: agent.name,
-            findings: outcome.findings.length,
-            grounding: outcome.grounding,
-            costUsd: outcome.costUsd,
-            durationMs: Date.now() - agentStart,
-          },
-          `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
-        );
-      } catch (err) {
-        // runOneAgent already persisted the failure/cancel (status + error +
-        // trace) and completed the bus; here we only log at the run level.
-        const cancelled = err instanceof RunCancelledError;
-        logger?.[cancelled ? 'info' : 'error'](
-          { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
-          `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
-        );
-      }
+          agent: agent.name,
+          findings: outcome.findings.length,
+          grounding: outcome.grounding,
+          costUsd: outcome.costUsd,
+          durationMs: Date.now() - agentStart,
+        },
+        `review: agent "${agent.name}" done — ${outcome.findings.length} finding(s)`,
+      );
+    } catch (err) {
+      // runOneAgent already persisted the failure/cancel (status + error +
+      // trace) and completed the bus; here we only log at the run level.
+      const cancelled = err instanceof RunCancelledError;
+      logger?.[cancelled ? 'info' : 'error'](
+        { runId, agent: agent.name, err: (err as Error).message, durationMs: Date.now() - agentStart },
+        `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
+      );
     }
   }
 

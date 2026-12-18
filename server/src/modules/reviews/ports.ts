@@ -17,7 +17,20 @@ import type { SkillsPort } from '../skills/ports.js';
 import type { RepoIntel } from '../repo-intel/types.js';
 import type { IntentPort } from '../intent/ports.js';
 import type { ResolvedProjectContext } from '../project-context/ports.js';
-import type { NewAgentRun, PrFilePatch, ReviewPull, ReviewRepoRef } from './domain.js';
+import type {
+  AgentEstimateRow,
+  ChildRun,
+  ChildRunStats,
+  FindingSource,
+  MultiAgentParent,
+  NewAgentRun,
+  NewEvalCase,
+  NewLearning,
+  PrFilePatch,
+  ReviewPull,
+  ReviewRepoRef,
+  StoredCapture,
+} from './domain.js';
 
 /**
  * Ports of the reviews module (Application ring). Signatures use domain types
@@ -129,6 +142,34 @@ export interface RunsPort {
   reapStaleRunningRuns(): Promise<number>;
 }
 
+/** Multi-agent runs: the parent of a 2+ agent request, and its read side. */
+export interface MultiAgentRunsPort {
+  /** Create the parent for a PR; returns its id. */
+  createMultiAgentRun(workspaceId: string, prId: string): Promise<string>;
+  /** Newest parents of the workspace with their children's figures. */
+  recentMultiAgentRuns(
+    workspaceId: string,
+    limit: number,
+  ): Promise<{ parent: MultiAgentParent; children: ChildRunStats[] }[]>;
+  /** One parent with its children and their findings; undefined outside the workspace. */
+  getMultiAgentRun(
+    workspaceId: string,
+    id: string,
+  ): Promise<{ parent: MultiAgentParent; children: ChildRun[] } | undefined>;
+  /** Per-agent averages over the last 20 finished runs of every agent in the workspace. */
+  runEstimates(workspaceId: string): Promise<AgentEstimateRow[]>;
+}
+
+/** Learn-from-finding and finding-to-eval-case storage. */
+export interface FindingCapturePort {
+  /** The finding with its run/PR/workspace; undefined when any link is missing. */
+  findingSource(findingId: string): Promise<FindingSource | undefined>;
+  findLearning(workspaceId: string, findingId: string): Promise<StoredCapture | undefined>;
+  insertLearning(values: NewLearning): Promise<StoredCapture>;
+  findEvalCase(workspaceId: string, findingId: string): Promise<StoredCapture | undefined>;
+  insertEvalCase(values: NewEvalCase): Promise<StoredCapture>;
+}
+
 /** The skills a run injects: linked, enabled for the agent and globally, in order. */
 export type SkillsReadPort = Pick<SkillsPort, 'effectiveForAgent'>;
 
@@ -208,4 +249,5 @@ export interface ReviewServiceDeps {
   agents: AgentsReadPort;
   runBus: RunBus;
   executor: RunExecutor;
+  multiAgentRuns: Pick<MultiAgentRunsPort, 'createMultiAgentRun'>;
 }
