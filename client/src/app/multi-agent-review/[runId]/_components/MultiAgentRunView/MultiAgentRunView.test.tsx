@@ -27,8 +27,8 @@ vi.mock("@/components/run-trace-drawer", () => ({
 }));
 vi.mock("@/lib/hooks/multi-agent", () => ({
   useMultiAgentRun: () => ({ ...h.query, refetch: h.refetch }),
-  useLearnFinding: () => ({ mutate: h.learn, isPending: false, variables: undefined }),
-  useFindingEvalCase: () => ({ mutate: h.evalCase, isPending: false, variables: undefined }),
+  useLearnFinding: () => ({ mutateAsync: h.learn, isPending: false, variables: undefined }),
+  useFindingEvalCase: () => ({ mutateAsync: h.evalCase, isPending: false, variables: undefined }),
 }));
 vi.mock("@/lib/hooks/reviews", () => ({
   useFindingAction: () => ({ mutate: h.action, isPending: false }),
@@ -58,8 +58,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.search = "";
   h.query = ok(multiRun());
-  h.learn.mockImplementation((_id: string, o: { onSuccess: () => void }) => o.onSuccess());
-  h.evalCase.mockImplementation((_id: string, o: { onSuccess: () => void }) => o.onSuccess());
+  h.learn.mockReset().mockResolvedValue(undefined);
+  h.evalCase.mockReset().mockResolvedValue(undefined);
 });
 
 describe("MultiAgentRunView", () => {
@@ -119,9 +119,7 @@ describe("MultiAgentRunView", () => {
 
   it("Tabs view: tab per agent, expand a finding, Accept refetches, Learn -> Learned, eval-case reason shown (AC-81–88, AC-40)", async () => {
     h.search = "view=tabs";
-    h.evalCase.mockImplementation((_id: string, o: { onError: (e: unknown) => void }) =>
-      o.onError(new ApiError("Agent gone", 422, "agent_missing")),
-    );
+    h.evalCase.mockRejectedValue(new ApiError("Agent gone", 422, "agent_missing"));
     const { user } = renderWithProviders(<MultiAgentRunView runId="m1" />);
 
     const tabs = within(screen.getByRole("tablist", { name: "Agents" })).getAllByRole("tab");
@@ -152,7 +150,7 @@ describe("MultiAgentRunView", () => {
 
     // Learn succeeds -> "Learned", disabled
     await user.click(screen.getByRole("button", { name: "Learn" }));
-    expect(h.learn).toHaveBeenCalledWith("f-sec", expect.any(Object));
+    expect(h.learn).toHaveBeenCalledWith("f-sec");
     expect(screen.getByRole("button", { name: "Learned" })).toBeDisabled();
 
     // eval-case fails with agent_missing -> reason shown, button stays enabled
@@ -171,7 +169,7 @@ describe("MultiAgentRunView", () => {
 
   it("shows a generic reason for an unknown capture failure", async () => {
     h.search = "view=tabs";
-    h.learn.mockImplementation((_id: string, o: { onError: (e: unknown) => void }) => o.onError(new Error("x")));
+    h.learn.mockRejectedValue(new Error("x"));
     const { user } = renderWithProviders(<MultiAgentRunView runId="m1" />);
     await user.click(screen.getByRole("button", { name: /SQL injection/ }));
     await user.click(screen.getByRole("button", { name: "Learn" }));

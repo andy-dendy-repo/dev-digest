@@ -42,8 +42,12 @@ describe("useFindingCapture: concurrent clicks (F1)", () => {
     post.mockReturnValueOnce(a.promise as never).mockReturnValueOnce(b.promise as never);
     const { result } = setup();
 
-    act(() => result.current.learn("fa"));
-    act(() => result.current.learn("fb"));
+    act(() => {
+      void result.current.learn("fa");
+    });
+    act(() => {
+      void result.current.learn("fb");
+    });
     await act(async () => {
       a.resolve({});
       b.resolve({});
@@ -59,8 +63,12 @@ describe("useFindingCapture: concurrent clicks (F1)", () => {
     post.mockReturnValueOnce(a.promise as never).mockReturnValueOnce(b.promise as never);
     const { result } = setup();
 
-    act(() => result.current.learn("fa"));
-    act(() => result.current.learn("fb"));
+    act(() => {
+      void result.current.learn("fa");
+    });
+    act(() => {
+      void result.current.learn("fb");
+    });
     await act(async () => {
       a.reject(new ApiError("no diff", 409, "diff_unavailable"));
       b.resolve({});

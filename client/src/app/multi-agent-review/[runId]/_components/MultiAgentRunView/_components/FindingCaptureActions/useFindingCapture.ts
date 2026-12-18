@@ -36,15 +36,21 @@ export function useFindingCapture() {
     stateOf: (id: string): CaptureState => states[id] ?? EMPTY_CAPTURE,
     learnPending: (id: string) => learn.isPending && learn.variables === id,
     evalPending: (id: string) => evalCase.isPending && evalCase.variables === id,
-    learn: (id: string) =>
-      learn.mutate(id, {
-        onSuccess: () => patch(id, { learned: true, learnError: null }),
-        onError: (e) => patch(id, { learnError: reasonOf(e) }),
-      }),
-    evalCase: (id: string) =>
-      evalCase.mutate(id, {
-        onSuccess: () => patch(id, { evalAdded: true, evalError: null }),
-        onError: (e) => patch(id, { evalError: reasonOf(e) }),
-      }),
+    learn: async (id: string) => {
+      try {
+        await learn.mutateAsync(id);
+        patch(id, { learned: true, learnError: null });
+      } catch (e) {
+        patch(id, { learnError: reasonOf(e) });
+      }
+    },
+    evalCase: async (id: string) => {
+      try {
+        await evalCase.mutateAsync(id);
+        patch(id, { evalAdded: true, evalError: null });
+      } catch (e) {
+        patch(id, { evalError: reasonOf(e) });
+      }
+    },
   };
 }
